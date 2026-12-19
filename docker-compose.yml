@@ -1,0 +1,20 @@
+services:
+  mp3tagger:
+    image: mp3tagger-web:latest
+    build: .
+    container_name: mp3tagger
+    ports:
+      - "8080:8080"
+    volumes:
+      - /home/media/dockercompose/mp3tagger/config:/config
+      - /mnt/mediadrive/music_sorted:/music
+    environment:
+      - TZ=Europe/Kyiv
+      - MUSIC_ROOT=/music
+      - CONFIG_DIR=/config
+      - PUID=1000            # id -u пользователя, который владеет музыкой
+      - PGID=1000            # id -g
+      - UMASK=022
+      # - APP_PASSWORD=        # опционально: пароль для входа в веб-интерфейс (по умолчанию выключен)
+      # - APP_AUTH_SECRET=     # опционально: фиксированный секрет для cookie-сессий (чтобы логин не слетал после перезапуска)
+    restart: unless-stopped

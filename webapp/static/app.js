@@ -1,0 +1,623 @@
+(() => {
+  const $ = (s, el=document) => el.querySelector(s);
+  const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+  const state = {
+    step: 0,
+    folder: '',
+    tracks: [],
+    job: null,
+    sourcesMeta: [],
+    fieldsMeta: [],
+    settings: {},
+    selectedIdx: null,
+    browsePath: '',
+  };
+
+  function toast(msg, ms=2600) {
+    const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
+    clearTimeout(toast._tm); toast._tm = setTimeout(() => t.classList.add('hidden'), ms);
+  }
+  async function api(url, opts={}) {
+    const res = await fetch(url, {headers: {'Content-Type':'application/json', ...(opts.headers||{})}, ...opts});
+    const text = await res.text();
+    let data; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+    if (!res.ok) throw new Error((data && data.detail) || (data && data.error) || res.statusText || 'Ошибка');
+    return data;
+  }
+  function esc(s){ return (s??'').toString().replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+  function fmtScore(s){ return Math.round((s||0)*100) + '%'; }
+  function coverUrl(t){ return t && t.has_cover ? `/api/tracks/${t.idx}/cover?ts=${t._coverTs||0}` : ''; }
+
+  function setStep(n) {
+    state.step = n;
+    $$('.step').forEach(btn => {
+      const i = Number(btn.dataset.step);
+      btn.classList.toggle('active', i===n);
+      btn.classList.toggle('done', i < n);
+    });
+    $$('.view').forEach((v,i)=> v.classList.toggle('hidden', i!==n));
+    if (n===2) renderReview();
+    if (n===3) renderWrite();
+  }
+
+  function trackByIdx(idx){ return state.tracks.find(t=>t.idx===idx); }
+  function upsertTrack(t){
+    const i = state.tracks.findIndex(x=>x.idx===t.idx);
+    if (i>=0) state.tracks[i]=t; else state.tracks.push(t);
+  }
+
+  // ---- load initial ----
+  async function init() {
+    const auth = await api('/api/auth/status').catch(()=>({auth_enabled:false, authenticated:true}));
+    if (auth.auth_enabled && !auth.authenticated) { window.location.href = '/login'; return; }
+    const [settings, sources, tracks] = await Promise.all([api('/api/settings'), api('/api/sources'), api('/api/tracks')]);
+    state.settings = settings;
+    state.sourcesMeta = sources.sources;
+    state.fieldsMeta = sources.fields;
+    $('#music-root').textContent = (await api('/api/health')).music_root;
+    $('#folder-input').value = tracks.folder || settings.last_folder || '';
+    state.folder = tracks.folder || '';
+    state.tracks = tracks.tracks || [];
+    state.job = tracks.job || null;
+    renderSources();
+    renderFields();
+    renderTrackPreview();
+    bindEvents();
+    connectSSE();
+    const logoutBtn = $('#btn-logout');
+    if (auth.auth_enabled) {
+      logoutBtn.classList.remove('hidden');
+      logoutBtn.onclick = async ()=>{ await api('/api/logout',{method:'POST'}); window.location.href='/login'; };
+    }
+    if (state.tracks.length) {
+      const done = state.tracks.filter(t=>t.state==='done').length;
+      if (done>0) setStep(2); else setStep(0);
+    }
+  }
+
+  function renderSources() {
+    const root = $('#sources-list'); root.innerHTML = '';
+    for (const s of state.sourcesMeta) {
+      const checked = !!(state.settings.sources && state.settings.sources[s.key]);
+      const id = `src-${s.key}`;
+      const label = document.createElement('label');
+      label.className = 'check';
+      label.innerHTML = `<input type="checkbox" id="${id}" ${checked?'checked':''} ${!s.available?'disabled':''}>
+        <span>${esc(s.name)} ${!s.available ? `<span class="muted small">— ${esc(s.reason||'недоступно')}</span>`:''}</span>`;
+      root.appendChild(label);
+      label.querySelector('input').addEventListener('change', async (e)=>{
+        state.settings.sources = state.settings.sources || {}; state.settings.sources[s.key] = e.target.checked;
+        await api('/api/settings', {method:'POST', body: JSON.stringify({sources: state.settings.sources})});
+      });
+    }
+  }
+  function renderFields() {
+    const root = $('#fields-list'); root.innerHTML = '';
+    const order = ['cover','artist','date','track','title','album','genre','isrc'];
+    const byKey = Object.fromEntries(state.fieldsMeta.map(f=>[f[0], f]));
+    for (const k of order) {
+      const f = byKey[k]; if (!f) continue;
+      const checked = !!(state.settings.fields && state.settings.fields[k]);
+      const label = document.createElement('label');
+      label.className='check';
+      label.innerHTML = `<input type="checkbox" ${checked?'checked':''}> <span>${esc(f[1])}</span>`;
+      root.appendChild(label);
+      label.querySelector('input').addEventListener('change', async (e)=>{
+        state.settings.fields = state.settings.fields || {}; state.settings.fields[k] = e.target.checked;
+        await api('/api/settings', {method:'POST', body: JSON.stringify({fields: state.settings.fields})});
+      });
+    }
+  }
+
+  function renderTrackPreview() {
+    const root = $('#track-list-preview');
+    $('#track-count').textContent = state.tracks.length ? `(${state.tracks.length})` : '';
+    root.innerHTML = state.tracks.length ? state.tracks.slice(0,200).map(t => trackRowMini(t)).join('') : `<div class="muted" style="padding:14px 0">Папка не отсканирована.</div>`;
+    if (state.tracks.length>200) root.innerHTML += `<div class="muted small" style="padding:10px 0">Показаны первые 200 из ${state.tracks.length}.</div>`;
+  }
+  function trackRowMini(t) {
+    const img = coverUrl(t);
+    const art = t.cover_data ? '' : `<div class="thumb" style="background:${colorFor(t.path)}">${esc((t.name||'?').slice(0,1).toUpperCase())}</div>`;
+    const thumb = t.has_cover ? `<img class="thumb" src="${img}" loading="lazy">` : art;
+    const sub = [t.artist, t.fname].filter(Boolean).join(' · ');
+    return `<div class="track-row">${thumb}<div class="track-main"><div class="track-name">${esc(t.name||t.fname)}</div><div class="track-sub">${esc(sub)}</div></div><div class="muted small">${esc(t.kind||'')}</div></div>`;
+  }
+  function colorFor(str){ const colors=["#c2410c","#0e7490","#6d28d9","#15803d","#be123c","#b45309","#1d4ed8","#7c3aed","#0f766e","#a21caf"]; let h=0; for(let i=0;i<str.length;i++) h=(h*31+str.charCodeAt(i))>>>0; return colors[h%colors.length]; }
+
+  // ---- browse ----
+  async function openBrowse() {
+    state.browsePath = $('#folder-input').value.trim() || '';
+    await loadBrowse(state.browsePath);
+    $('#modal-browse').classList.remove('hidden');
+  }
+  async function loadBrowse(path) {
+    const data = await api('/api/browse?path=' + encodeURIComponent(path||''));
+    state.browsePath = data.path || '';
+    $('#browse-path').textContent = (data.root || '/music') + (data.path ? '/' + data.path : '');
+    const list = $('#browse-list');
+    list.innerHTML = '';
+    if (data.parent !== null && data.parent !== undefined) {
+      const up = document.createElement('div'); up.className='browse-item'; up.innerHTML='📁 ..'; up.onclick=()=>loadBrowse(data.parent); list.appendChild(up);
+    }
+    for (const it of data.items) {
+      const el = document.createElement('div'); el.className='browse-item'; el.innerHTML = `📁 <span>${esc(it.name)}</span>`;
+      el.onclick = () => loadBrowse(it.rel);
+      list.appendChild(el);
+    }
+    if (!data.items.length) list.innerHTML = '<div class="muted" style="padding:14px">Пусто</div>';
+    $('#btn-browse-up').onclick = () => { if (data.parent !== null && data.parent !== undefined) loadBrowse(data.parent); };
+    $('#btn-browse-select').onclick = () => { $('#folder-input').value = state.browsePath; closeModals(); };
+  }
+
+  async function scanFolder() {
+    const path = $('#folder-input').value.trim();
+    $('#scan-status').textContent = 'Сканирую…';
+    try {
+      const data = await api('/api/scan', {method:'POST', body: JSON.stringify({path})});
+      state.folder = data.folder;
+      state.tracks = data.tracks;
+      state.job = null;
+      state.selectedIdx = null;
+      $('#scan-status').textContent = `Найдено треков: ${data.count}`;
+      renderTrackPreview();
+      toast('Сканирование завершено');
+    } catch(e) {
+      $('#scan-status').textContent = 'Ошибка: ' + e.message;
+    }
+  }
+
+  // ---- search ----
+  async function startSearch() {
+    if (!state.tracks.length) { toast('Сначала выберите папку и отсканируйте треки'); return; }
+    const selSources = state.sourcesMeta.filter(s=> $(`#src-${s.key}`)?.checked && s.available).map(s=>s.key);
+    if (!selSources.length) { toast('Выберите хотя бы один источник'); return; }
+    try {
+      const data = await api('/api/search/start', {method:'POST', body: JSON.stringify({sources: selSources})});
+      state.job = data.job;
+      setStep(1);
+      renderSearch();
+    } catch(e) { toast(e.message); }
+  }
+
+  function renderSearch() {
+    const tracks = state.tracks;
+    const n = tracks.length;
+    const done = tracks.filter(t=>t.state==='done');
+    const ready = done.filter(t=>t.best>=0.90).length;
+    const attn = done.length - ready;
+    const queue = n - done.length;
+    $('#search-sub').textContent = `Обработано ${done.length} из ${n}`;
+    $('#search-bar').style.width = (n? (done.length/n*100):0) + '%';
+    $('#search-counts').textContent = `Готово: ${ready} · Требуют внимания: ${attn} · В очереди: ${queue}`;
+    $('#btn-to-review').textContent = `Проверить найденное (${done.length}) →`;
+    $('#btn-to-review').disabled = done.length===0;
+    $('#search-title').textContent = queue===0 ? 'Поиск завершён' : (state.job?.status==='paused' ? 'Пауза' : 'Ищем метаданные…');
+    $('#btn-pause').textContent = state.job?.status==='paused' ? 'Продолжить' : 'Пауза';
+    $('#btn-pause').disabled = queue===0;
+
+    const root = $('#search-list');
+    root.innerHTML = tracks.map(t => searchRow(t)).join('');
+  }
+
+  function searchRow(t) {
+    const img = t.has_cover ? `<img class="thumb" src="${coverUrl(t)}" loading="lazy">` : `<div class="thumb" style="background:${colorFor(t.path)}">${esc((t.name||'?').slice(0,1).toUpperCase())}</div>`;
+    let pills = '';
+    if (t.read_error) pills = `<span class="pill red" title="${esc(t.read_error)}">Файл не читается</span>`;
+    else if (t.state==='queued') pills = `<span class="pill light">В очереди</span>`;
+    else if (t.state==='running' && Object.keys(t.source_status||{}).length===0) pills = `<span class="pill">Поиск…</span>`;
+    else {
+      const entries = Object.entries(t.source_status||{});
+      pills = entries.filter(([k,v]) => !(t.state==='done' && v.kind==='light')).map(([k,v])=>{
+        const cls = v.kind==='green'?'green':v.kind==='amber'?'amber':v.kind==='red'?'red':v.kind==='light'?'light':'';
+        const tip = (t.errors && t.errors[k]) ? ` title="${esc(t.errors[k])}"` : '';
+        return `<span class="pill ${cls}"${tip}>${esc(v.text)}</span>`;
+      }).join('');
+      if (!pills && t.state==='done') pills = `<span class="pill amber">Нет совпадений</span>`;
+    }
+    const sub = [t.artist, t.fname].filter(Boolean).join(' · ');
+    return `<div class="track-row">
+      ${img}
+      <div class="track-main"><div class="track-name">${esc(t.name||t.fname)}</div><div class="track-sub">${esc(sub)}</div></div>
+      <div class="pills">${pills}</div>
+    </div>`;
+  }
+
+  // ---- review ----
+  function reviewableTracks() { return state.tracks.filter(t=>t.state==='done' && !t.read_error); }
+
+  function renderReview() {
+    const list = reviewableTracks();
+    const root = $('#review-list');
+    if (!list.length) { root.innerHTML = '<div class="muted" style="padding:12px 0">Пока нет треков для проверки.</div>'; return; }
+    if (state.selectedIdx===null || !list.find(t=>t.idx===state.selectedIdx)) {
+      state.selectedIdx = (list.find(t=>t.review==='pending') || list[0]).idx;
+    }
+    const pos = list.findIndex(t=>t.idx===state.selectedIdx) + 1;
+    $('#review-pos').textContent = `· ${pos} из ${list.length}`;
+    const conf = list.filter(t=>t.review==='confirmed').length;
+    $('#review-conf').textContent = `Подтверждено ${conf} из ${list.length}`;
+    root.innerHTML = list.map(t => {
+      const sel = t.idx===state.selectedIdx ? 'selected':'';
+      const img = t.has_cover ? `<img class="thumb" src="${coverUrl(t)}" loading="lazy">` : `<div class="thumb" style="background:${colorFor(t.path)}">${esc((t.name||'?').slice(0,1).toUpperCase())}</div>`;
+      let pill = '<span class="pill">ждёт</span>';
+      if (t.idx===state.selectedIdx) pill = '<span class="pill indigo">сейчас</span>';
+      else if (t.review==='confirmed') pill = '<span class="pill green">✓</span>';
+      else if (t.review==='skipped') pill = '<span class="pill light">пропущен</span>';
+      else if (!t.matched) pill = '<span class="pill amber">нет</span>';
+      return `<div class="track-row clickable ${sel}" onclick="window.__selTrack(${t.idx})">${img}<div class="track-main"><div class="track-name">${esc(t.name||t.fname)}</div><div class="track-sub">${esc(t.artist||'')}</div></div>${pill}</div>`;
+    }).join('');
+    renderReviewDetail();
+    updateReviewButtons();
+  }
+  window.__selTrack = (idx)=>{ state.selectedIdx = idx; renderReview(); };
+
+  function renderReviewDetail() {
+    const t = trackByIdx(state.selectedIdx);
+    if (!t) return;
+    $('#review-file').textContent = t.fname;
+    $('#review-title').textContent = t.current ? (t.current_title_display || t.candidates[t.sel]?.title || t.name) : t.name;
+    // better title
+    const cand = t.candidates && t.candidates[t.sel];
+    $('#review-title').textContent = cand ? cand.title : t.name;
+    const extra = (t.manual && t.sel===0) ? ' · выбрано вручную' : '';
+    $('#review-sub').textContent = cand ? `Совпадение ${fmtScore(cand.score)}${extra}` : 'Совпадений не найдено — можно искать вручную';
+
+    // covers
+    const old = $('#old-cover');
+    if (t.has_cover) { old.style.backgroundImage = `url('${coverUrl(t)}')`; old.textContent=''; $('#old-cover-cap').textContent = (t.cover_size&&t.cover_size[0]) ? `${t.cover_size[0]}×${t.cover_size[1]}` : 'есть'; }
+    else { old.style.backgroundImage=''; $('#old-cover-cap').textContent='нет обложки'; }
+
+    const newCover = $('#new-cover');
+    const wanted = t.cover_wanted;
+    const cov = (t.covers||[])[0];
+    $('#cover-toggle').checked = !!wanted;
+    $('#cover-toggle').disabled = !(t.covers && t.covers.length);
+    if (!wanted || !cov) {
+      newCover.style.backgroundImage = t.has_cover ? `url('${coverUrl(t)}')` : '';
+      $('#new-cover-cap').textContent = !cov ? 'обложка не найдена' : 'без изменений';
+    } else {
+      newCover.style.backgroundImage = `url('/api/cover_proxy?url=${encodeURIComponent(cov.url)}')`;
+      $('#new-cover-cap').textContent = `${cov.size||'?'}px · ${cov.source_name||cov.source}`;
+    }
+
+    // candidates
+    const croot = $('#candidates');
+    if (!t.candidates || !t.candidates.length) croot.innerHTML = '<div class="muted small">Нет вариантов. Используйте ручной поиск.</div>';
+    else croot.innerHTML = t.candidates.map((c,i)=>`
+      <div class="cand ${i===t.sel?'selected':''}" onclick="window.__pickCand(${t.idx},${i})">
+        <div class="cand-score">${fmtScore(c.score)}</div>
+        <div class="cand-meta">
+          <div class="cand-title">${esc((c.artists||[]).join(', '))} — ${esc(c.title||'')}</div>
+          <div class="cand-sub">${esc(c.source_name||c.source)} · ${esc(c.album_label||c.album||'—')} ${c.date?('· '+esc(c.date)):''}</div>
+        </div>
+      </div>`).join('');
+
+    // fields table
+    const tbody = $('#fields-tbody');
+    const fields = (state.settings.fields||{});
+    const rows = ['title','artist','album','date','genre','track','isrc'].filter(f=>fields[f]);
+    tbody.innerHTML = rows.map(f=>{
+      const label = (state.fieldsMeta.find(x=>x[0]===f)||[])[2] || f;
+      const cur = t.cur_display?.[f] || '—';
+      const prop = (t.proposal_display||{})[f] || '';
+      const ov = (t.overrides||{});
+      const val = (f in ov) ? (displayValue(f, ov[f])) : prop;
+      const changed = val && val !== (t.cur_display?.[f]||'');
+      return `<tr>
+        <td>${esc(label)}</td>
+        <td><span class="old ${cur==='—'?'empty':''}">${esc(cur)}</span></td>
+        <td><input data-field="${esc(f)}" value="${esc(val||'')}" class="${changed?'changed':''}" placeholder="${cand?'':'—'}"></td>
+      </tr>`;
+    }).join('');
+    $$('#fields-tbody input').forEach(inp=>{
+      inp.addEventListener('change', async (e)=>{
+        const f = e.target.dataset.field;
+        try {
+          const updated = await api(`/api/tracks/${t.idx}/override`, {method:'POST', body: JSON.stringify({field:f, value:e.target.value})});
+          upsertTrack(updated); renderReview();
+        } catch(err){ toast(err.message); }
+      });
+    });
+  }
+  function displayValue(f, v){ if(!v) return ''; if(f==='date') return fmtDate(v); if(f==='track') return fmtTrack(v); return v; }
+  function fmtDate(s){ let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}.${m[2]}.${m[1]}`; m=s.match(/^(\d{4})-(\d{2})/); if(m) return `${m[2]}.${m[1]}`; return s; }
+  function fmtTrack(s){ let m=s.match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/); if(m) return `${parseInt(m[1])} из ${parseInt(m[2])}`; return s; }
+
+  window.__pickCand = async (idx, i) => {
+    try { const t = await api(`/api/tracks/${idx}/select`, {method:'POST', body: JSON.stringify({candidate:i})}); upsertTrack(t); renderReview(); }
+    catch(e){ toast(e.message); }
+  };
+
+  async function confirmAndNext() {
+    const t = trackByIdx(state.selectedIdx); if (!t) return;
+    if (t.review==='pending' && t.candidates && t.candidates.length) {
+      const updated = await api(`/api/tracks/${t.idx}/review`, {method:'POST', body: JSON.stringify({action:'confirm'})});
+      upsertTrack(updated);
+    }
+    const list = reviewableTracks();
+    const curPos = list.findIndex(x=>x.idx===state.selectedIdx);
+    const next = list.slice(curPos+1).find(x=>x.review==='pending' && x.candidates?.length) || list.find(x=>x.review==='pending' && x.candidates?.length);
+    if (next) { state.selectedIdx = next.idx; renderReview(); }
+    else { renderReview(); toast('Все треки проверены'); }
+  }
+  async function skipTrack() {
+    const t = trackByIdx(state.selectedIdx); if(!t) return;
+    const updated = await api(`/api/tracks/${t.idx}/review`, {method:'POST', body: JSON.stringify({action:'skip'})});
+    upsertTrack(updated);
+    const list = reviewableTracks();
+    const curPos = list.findIndex(x=>x.idx===state.selectedIdx);
+    const next = list.slice(curPos+1).find(x=>x.review==='pending') || list.find(x=>x.review==='pending');
+    if (next) state.selectedIdx = next.idx;
+    renderReview();
+  }
+  async function bulkConfirm() {
+    const res = await api('/api/tracks/bulk_confirm', {method:'POST', body: JSON.stringify({min_score:0.95})});
+    // refresh tracks
+    const data = await api('/api/tracks');
+    state.tracks = data.tracks;
+    renderReview();
+    toast(`Подтверждено: ${res.confirmed}`);
+  }
+  function updateReviewButtons() {
+    const list = reviewableTracks();
+    const conf = list.filter(t=>t.review==='confirmed').length;
+    const pending95 = list.filter(t=>t.review==='pending' && t.best>=0.95 && t.sel===0).length;
+    $('#btn-bulk').textContent = pending95 ? `Подтвердить все с 95%+ (${pending95})` : 'Подтвердить все с 95%+';
+    $('#btn-bulk').disabled = pending95===0;
+    $('#review-counts').textContent = `Подтверждено ${conf} из ${list.length}`;
+  }
+
+  // ---- manual search ----
+  function openManual() {
+    const t = trackByIdx(state.selectedIdx); if(!t) return;
+    $('#manual-file').textContent = t.fname;
+    $('#manual-artist').value = t.query?.artist || t.artist || '';
+    $('#manual-title').value = t.query?.title || t.name || '';
+    $('#manual-status').textContent = '';
+    $('#manual-results').innerHTML = '';
+    $('#modal-manual').classList.remove('hidden');
+  }
+  async function runManualSearch() {
+    const t = trackByIdx(state.selectedIdx); if(!t) return;
+    $('#manual-status').textContent = 'Ищу…';
+    $('#manual-results').innerHTML = '';
+    try {
+      const data = await api(`/api/tracks/${t.idx}/manual_search`, {method:'POST', body: JSON.stringify({
+        artist: $('#manual-artist').value, title: $('#manual-title').value
+      })});
+      const cands = data.candidates || [];
+      $('#manual-status').textContent = cands.length ? `Найдено вариантов: ${cands.length}` : 'Ничего не найдено';
+      if (data.errors?.length) $('#manual-status').textContent += ' · Ошибки: ' + data.errors.join('; ');
+      $('#manual-results').innerHTML = cands.map((c,i)=>`
+        <div class="track-row clickable" onclick='window.__applyManual(${t.idx}, ${JSON.stringify(JSON.stringify(c))})'>
+          <div class="thumb" style="background:#6d7280">${esc((c.source_name||'?').slice(0,2))}</div>
+          <div class="track-main">
+            <div class="track-name">${esc((c.artists||[]).join(', '))} — ${esc(c.title||'')}</div>
+            <div class="track-sub">${esc(c.source_name||c.source)} · ${fmtScore(c.score)} · ${esc(c.album_label||c.album||'—')} ${c.date?('· '+esc(c.date)):''}</div>
+          </div>
+        </div>`).join('');
+    } catch(e) { $('#manual-status').textContent = 'Ошибка: ' + e.message; }
+  }
+  window.__applyManual = async (idx, candJsonStr) => {
+    const cand = JSON.parse(candJsonStr);
+    try {
+      const t = await api(`/api/tracks/${idx}/apply_candidate`, {method:'POST', body: JSON.stringify({candidate:cand})});
+      upsertTrack(t);
+      closeModals();
+      renderReview();
+      toast('Вариант применён');
+    } catch(e) { toast(e.message); }
+  };
+
+  // ---- settings ----
+  async function openSettings() {
+    const s = await api('/api/settings');
+    state.settings = s;
+    $('#set-spotify-id').value = s.spotify_id || '';
+    $('#set-spotify-secret').value = s.spotify_secret || '';
+    $('#set-yandex-token').value = s.yandex_token || '';
+    $('#set-apple-country').value = s.apple_country || 'US';
+    $('#set-proxy').value = s.proxy || '';
+    $('#set-cover-max').value = s.cover_max ?? 1200;
+    $('#set-sep').value = s.artist_sep || '; ';
+    $('#set-id3').value = String(s.id3_version || 3);
+    $('#set-keep-days').value = s.keep_days ?? 30;
+    $('#set-auto-clean').checked = !!s.auto_clean;
+    $('#set-backup-covers').checked = !!s.backup_covers;
+    $('#modal-settings').classList.remove('hidden');
+  }
+  async function saveSettings() {
+    const payload = {
+      spotify_id: $('#set-spotify-id').value.trim(),
+      spotify_secret: $('#set-spotify-secret').value.trim(),
+      yandex_token: $('#set-yandex-token').value.trim(),
+      apple_country: $('#set-apple-country').value.trim() || 'US',
+      proxy: $('#set-proxy').value.trim(),
+      cover_max: parseInt($('#set-cover-max').value || '1200', 10),
+      artist_sep: $('#set-sep').value || '; ',
+      id3_version: parseInt($('#set-id3').value, 10),
+      keep_days: parseInt($('#set-keep-days').value || '30', 10),
+      auto_clean: $('#set-auto-clean').checked,
+      backup_covers: $('#set-backup-covers').checked,
+    };
+    try {
+      state.settings = await api('/api/settings', {method:'POST', body: JSON.stringify(payload)});
+      // refresh sources availability
+      const sources = await api('/api/sources');
+      state.sourcesMeta = sources.sources;
+      renderSources();
+      closeModals();
+      toast('Настройки сохранены');
+    } catch(e) { toast(e.message); }
+  }
+
+  // ---- backups ----
+  async function openBackups() {
+    await renderBackups();
+    $('#modal-backups').classList.remove('hidden');
+  }
+  async function renderBackups() {
+    const data = await api('/api/backups');
+    $('#backups-root').textContent = `Папка: ${data.root} · хранить ${data.keep_days} дн. · автоочистка: ${data.auto_clean ? 'вкл' : 'выкл'}`;
+    const root = $('#backups-list');
+    if (!data.items.length) { root.innerHTML = '<div class="muted" style="padding:12px 0">Резервных копий пока нет.</div>'; return; }
+    root.innerHTML = data.items.map(b => {
+      const name = b.path.split('/').pop();
+      const dt = (b.created||'').replace('T',' ').slice(0,16);
+      const status = b.all_restored ? '<span class="pill light">возвращена</span>' : '<span class="pill green">актуальная</span>';
+      return `<div class="track-row">
+        <div class="thumb" style="background:#7c3aed">B</div>
+        <div class="track-main">
+          <div class="track-name">${esc(dt)} · ${esc(b.folder_name||'')}</div>
+          <div class="track-sub">${b.entries} файлов · ${fmtBytes(b.size)} · ${esc(name)}</div>
+        </div>
+        ${status}
+        <button class="btn" onclick="window.__restoreBackup('${esc(name)}')">Вернуть теги</button>
+      </div>`;
+    }).join('');
+  }
+  function fmtBytes(b){ if(b>=1024*1024) return Math.max(1,Math.round(b/1024/1024))+' МБ'; return Math.max(1,Math.round(b/1024))+' КБ'; }
+  window.__restoreBackup = async (name) => {
+    if (!confirm(`Вернуть теги из копии ${name}?`)) return;
+    try {
+      const res = await api(`/api/backups/${encodeURIComponent(name)}/restore`, {method:'POST', body: JSON.stringify({})});
+      toast(`Возвращено файлов: ${res.restored}` + (res.errors?.length?`. Ошибки: ${res.errors.length}`:''));
+      await renderBackups();
+      // refresh tracks
+      const data = await api('/api/tracks'); state.tracks = data.tracks; renderTrackPreview(); renderReview(); renderWrite();
+    } catch(e) { toast(e.message); }
+  };
+
+  // ---- write ----
+  function renderWrite() {
+    const list = state.tracks;
+    const conf = list.filter(t=>t.review==='confirmed').length;
+    $('#write-sub').textContent = conf ? `Готово к записи: ${conf} трек(ов). Перед записью будет создана резервная копия.` : 'Нет подтверждённых треков. Вернитесь к проверке.';
+    $('#btn-write').disabled = conf===0;
+    const job = state.job;
+    if (job && job.type==='write') {
+      const pct = job.total ? (job.done/job.total*100) : 0;
+      $('#write-bar').style.width = pct + '%';
+      $('#write-title').textContent = job.status==='running' ? 'Записываем теги…' : (job.status==='done' ? 'Готово' : 'Запись');
+      if (job.status==='running') $('#write-sub').textContent = `${job.done} из ${job.total}`;
+    }
+    renderWriteResults(job?.results || null);
+  }
+
+  function renderWriteResults(results) {
+    const root = $('#write-results');
+    const backupInfo = $('#backup-info');
+    const undo = $('#undo-card');
+    if (!results) { root.innerHTML = '<div class="muted" style="padding:12px 0">Пока ничего не записано.</div>'; backupInfo.textContent='Появится после записи.'; undo.style.display='none'; return; }
+    const upd = results.filter(r=>r.status==='updated').length;
+    const err = results.filter(r=>r.status==='error').length;
+    const skip = results.filter(r=>r.status==='skipped').length;
+    $('#write-summary').textContent = `Обновлено ${upd} · пропущено ${skip} · ошибок ${err}`;
+    root.innerHTML = results.map(r=>{
+      const pill = r.status==='updated' ? '<span class="pill green">обновлён</span>' :
+                   r.status==='error' ? `<span class="pill red" title="${esc(r.error||'')}">ошибка</span>` :
+                   r.status==='same' ? '<span class="pill light">без изменений</span>' :
+                   '<span class="pill">пропущен</span>';
+      const t = trackByIdx(r.idx);
+      const img = (t && t.has_cover) ? `<img class="thumb" src="${coverUrl(t)}">` : `<div class="thumb" style="background:${colorFor(r.path||'')}">${esc((r.name||'?').slice(0,1).toUpperCase())}</div>`;
+      return `<div class="track-row">${img}<div class="track-main"><div class="track-name">${esc(r.name||r.fname||'')}</div><div class="track-sub">${esc(r.detail||'')}</div></div>${pill}</div>`;
+    }).join('');
+    const b = state.job?.backup;
+    if (b) {
+      const name = b.path.split('/').pop();
+      backupInfo.innerHTML = `<div><b>Копия:</b> ${esc((b.created||'').replace('T',' ').slice(0,16))}</div><div class="small muted" style="margin-top:4px">${esc(name)} · ${b.entries} файлов · ${fmtBytes(b.size)}</div>`;
+      undo.style.display = 'block';
+      undo.dataset.backupName = name;
+    } else {
+      backupInfo.textContent = 'Файлы не изменялись, резервная копия не нужна.';
+      undo.style.display = 'none';
+    }
+  }
+
+  async function startWrite() {
+    const conf = state.tracks.filter(t=>t.review==='confirmed').length;
+    if (!conf) { toast('Нет подтверждённых треков'); return; }
+    if (!confirm(`Записать теги в ${conf} файл(ов)? Будет создана резервная копия.`)) return;
+    try {
+      const data = await api('/api/write', {method:'POST', body: JSON.stringify({})});
+      state.job = data.job;
+      renderWrite();
+    } catch(e) { toast(e.message); }
+  }
+
+  // ---- SSE ----
+  function connectSSE() {
+    let after = 0;
+    const es = new EventSource('/api/events?after=0');
+    es.addEventListener('track', (e)=>{
+      try { const d = JSON.parse(e.data); if (d.track) { d.track._coverTs = Date.now(); upsertTrack(d.track); }
+        if (state.step===1) renderSearch();
+        if (state.step===2 && d.track && d.track.idx===state.selectedIdx) { renderReview(); } else if (state.step===2) { /* update list pills */ }
+      } catch(err) { console.error(err); }
+    });
+    es.addEventListener('job', (e)=>{
+      try { state.job = JSON.parse(e.data); if (state.step===1) renderSearch(); if (state.step===3) renderWrite(); } catch(err){}
+    });
+    es.addEventListener('write_done', async (e)=>{
+      try {
+        const d = JSON.parse(e.data);
+        state.job = {...(state.job||{}), status:'done', results:d.results, backup:d.backup};
+        // refresh tracks
+        const tr = await api('/api/tracks'); state.tracks = tr.tracks;
+        renderWrite(); renderTrackPreview(); renderReview();
+        toast('Запись завершена');
+      } catch(err) { console.error(err); }
+    });
+    es.onerror = () => { /* browser auto-reconnects */ };
+  }
+
+  function closeModals() { $$('.modal').forEach(m=>m.classList.add('hidden')); }
+
+  function bindEvents() {
+    $$('.step').forEach(btn=>btn.addEventListener('click', ()=>setStep(Number(btn.dataset.step))));
+    $('#btn-browse').onclick = openBrowse;
+    $('#btn-scan').onclick = scanFolder;
+    $('#btn-start-search').onclick = startSearch;
+    $('#btn-to-review').onclick = ()=>setStep(2);
+    $('#btn-pause').onclick = async ()=>{
+      try {
+        if (state.job?.status==='paused') await api('/api/search/resume',{method:'POST'});
+        else await api('/api/search/pause',{method:'POST'});
+      } catch(e){ toast(e.message); }
+    };
+    $('#btn-stop').onclick = async ()=>{ try{ await api('/api/search/stop',{method:'POST'}); toast('Остановлено'); }catch(e){toast(e.message);} };
+    $('#btn-confirm-next').onclick = confirmAndNext;
+    $('#btn-skip').onclick = skipTrack;
+    $('#btn-bulk').onclick = bulkConfirm;
+    $('#btn-manual').onclick = openManual;
+    $('#btn-manual-search').onclick = runManualSearch;
+    $('#btn-settings').onclick = openSettings;
+    $('#btn-save-settings').onclick = saveSettings;
+    $('#btn-backups').onclick = openBackups;
+    $('#btn-cleanup-backups').onclick = async ()=>{ await api('/api/backups/cleanup',{method:'POST'}); await renderBackups(); toast('Готово'); };
+    $('#btn-write').onclick = startWrite;
+    $('#btn-back-review').onclick = ()=>setStep(2);
+    $('#btn-undo-all').onclick = async ()=>{
+      const name = $('#undo-card').dataset.backupName;
+      if (!name) return;
+      if (!confirm('Вернуть прежние теги и обложки во всех файлах этой копии?')) return;
+      try {
+        const res = await api(`/api/backups/${encodeURIComponent(name)}/restore`, {method:'POST', body: JSON.stringify({})});
+        toast(`Возвращено файлов: ${res.restored}` + (res.errors?.length?`. Ошибки: ${res.errors.length}`:''));
+        const data = await api('/api/tracks'); state.tracks = data.tracks; renderWrite(); renderReview(); renderTrackPreview();
+      } catch(e) { toast(e.message); }
+    };
+
+    $('#cover-toggle').addEventListener('change', async (e)=>{
+      const t = trackByIdx(state.selectedIdx); if(!t) return;
+      try { const updated = await api(`/api/tracks/${t.idx}/cover_toggle`, {method:'POST', body: JSON.stringify({on:e.target.checked})}); upsertTrack(updated); renderReviewDetail(); }
+      catch(err){ toast(err.message); }
+    });
+
+    $$('.modal [data-close]').forEach(b=>b.addEventListener('click', closeModals));
+    $$('.modal').forEach(m=>m.addEventListener('click', (e)=>{ if(e.target===m) closeModals(); }));
+    $('#folder-input').addEventListener('keydown', (e)=>{ if(e.key==='Enter') scanFolder(); });
+  }
+
+  init().catch(e => { console.error(e); toast('Ошибка загрузки: ' + e.message, 5000); });
+})();

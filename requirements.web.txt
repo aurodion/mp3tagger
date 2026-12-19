@@ -1,0 +1,6 @@
+fastapi>=0.110
+uvicorn[standard]>=0.27
+mutagen>=1.47
+requests>=2.31
+Pillow>=10.0
+PySocks>=1.7
