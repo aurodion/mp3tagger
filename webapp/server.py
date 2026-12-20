@@ -278,7 +278,8 @@ def track_cover(idx: int):
     t = get_track(idx)
     if not t.cover_data:
         raise HTTPException(404, "Обложку не знайдено")
-    return Response(content=t.cover_data, media_type=t.cover_mime or "image/jpeg")
+    return Response(content=t.cover_data, media_type=t.cover_mime or "image/jpeg",
+                    headers={"Cache-Control": "no-store"})
 
 
 # ---- settings ----

@@ -28,6 +28,7 @@
   function esc(s){ return (s??'').toString().replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
   function fmtScore(s){ return Math.round((s||0)*100) + '%'; }
   function coverUrl(t){ return t && t.has_cover ? `/api/tracks/${t.idx}/cover?ts=${t._coverTs||0}` : ''; }
+  function stampTracks(tracks){ return (tracks||[]).map(t=>({...t, _coverTs: Date.now()})); }
 
   function setStep(n) {
     state.step = n;
@@ -59,7 +60,7 @@
     $('#music-root').textContent = (await api('/api/health')).music_root;
     $('#folder-input').value = tracks.folder || settings.last_folder || '';
     state.folder = tracks.folder || '';
-    state.tracks = tracks.tracks || [];
+    state.tracks = stampTracks(tracks.tracks);
     state.job = tracks.job || null;
     renderSources();
     renderFields();
@@ -164,7 +165,7 @@
     try {
       const data = await api('/api/scan', {method:'POST', body: JSON.stringify({path})});
       state.folder = data.folder;
-      state.tracks = data.tracks;
+      state.tracks = stampTracks(data.tracks);
       state.job = null;
       state.selectedIdx = null;
       $('#scan-status').textContent = `Знайдено треків: ${data.count}`;
@@ -396,7 +397,7 @@
     const res = await api('/api/tracks/bulk_confirm', {method:'POST', body: JSON.stringify({min_score:0.95})});
     // refresh tracks
     const data = await api('/api/tracks');
-    state.tracks = data.tracks;
+    state.tracks = stampTracks(data.tracks);
     renderReview();
     toast(`Підтверджено: ${res.confirmed}`);
   }
@@ -530,7 +531,7 @@
       toast(`Повернуто файлів: ${res.restored}` + (res.errors?.length?`. Помилки: ${res.errors.length}`:''));
       await renderBackups();
       // refresh tracks
-      const data = await api('/api/tracks'); state.tracks = data.tracks; renderTrackPreview(); renderReview(); renderWrite();
+      const data = await api('/api/tracks'); state.tracks = stampTracks(data.tracks); renderTrackPreview(); renderReview(); renderWrite();
     } catch(e) { toast(e.message); }
   };
 
@@ -609,7 +610,7 @@
         const d = JSON.parse(e.data);
         state.job = {...(state.job||{}), status:'done', results:d.results, backup:d.backup};
         // refresh tracks
-        const tr = await api('/api/tracks'); state.tracks = tr.tracks;
+        const tr = await api('/api/tracks'); state.tracks = stampTracks(tr.tracks);
         renderWrite(); renderTrackPreview(); renderReview();
         toast('Запис завершено');
       } catch(err) { console.error(err); }
@@ -665,7 +666,7 @@
       try {
         const res = await api(`/api/backups/${encodeURIComponent(name)}/restore`, {method:'POST', body: JSON.stringify({})});
         toast(`Повернуто файлів: ${res.restored}` + (res.errors?.length?`. Помилки: ${res.errors.length}`:''));
-        const data = await api('/api/tracks'); state.tracks = data.tracks; renderWrite(); renderReview(); renderTrackPreview();
+        const data = await api('/api/tracks'); state.tracks = stampTracks(data.tracks); renderWrite(); renderReview(); renderTrackPreview();
       } catch(e) { toast(e.message); }
     };
 
