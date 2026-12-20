@@ -41,10 +41,11 @@ SOURCES = [
     ("deezer", "Deezer", "Deezer"),
     ("apple", "Apple Music", "Apple"),
     ("musicbrainz", "MusicBrainz", "MusicBrainz"),
+    ("discogs", "Discogs", "Discogs"),
 ]
 SOURCE_SHORT = {k: s for k, _, s in SOURCES}
-PILL_ORDER = ["spotify", "deezer", "yandex", "apple", "musicbrainz"]
-GENRE_PRIORITY = ["apple", "deezer", "yandex", "spotify", "musicbrainz"]
+PILL_ORDER = ["spotify", "deezer", "yandex", "apple", "musicbrainz", "discogs"]
+GENRE_PRIORITY = ["apple", "discogs", "deezer", "yandex", "spotify", "musicbrainz"]
 
 # ключ, подпись в «Что обновлять», подпись в таблице, слово в списке изменений
 FIELDS = [
@@ -231,6 +232,7 @@ class Settings:
         "spotify_secret": "",
         "yandex_token": "",
         "apple_country": "US",
+        "discogs_token": "",
         "proxy": "",
         "yandex_proxy": "",   # окремий прокси тільки для Яндекс Музики
         "cover_max": 1200,
@@ -1043,8 +1045,148 @@ class MusicBrainzSource(Source):
         return sorted(rels, key=key)[0] if rels else None
 
 
+class DiscogsSource(Source):
+    key = "discogs"
+    workers = 1
+    interval = 1.1  # Discogs: ~60 req/min для авторизованих
+
+    def available(self):
+        return bool((self.settings["discogs_token"] or "").strip())
+
+    def unavailable_reason(self):
+        return "потрібен токен"
+
+    def _headers(self):
+        return {
+            "User-Agent": UA,
+            "Authorization": f"Discogs token={(self.settings['discogs_token'] or '').strip()}",
+        }
+
+    def _search(self, q):
+        params = {"type": "release", "per_page": 8}
+        if q.structured and q.artist and q.title:
+            params["artist"] = q.artist
+            params["track"] = q.title
+        else:
+            params["q"] = q.text()
+        js = self.get_json("https://api.discogs.com/database/search",
+                           params=params, headers=self._headers())
+        results = js.get("results") or []
+        out = []
+        seen = set()
+        for r in results[:5]:
+            rid = r.get("id")
+            if not rid or rid in seen:
+                continue
+            seen.add(rid)
+            try:
+                rel = self.get_json(f"https://api.discogs.com/releases/{rid}",
+                                    headers=self._headers())
+            except Exception:
+                # fallback to search-result data only
+                rel = r
+            cand = self._candidate_from_release(rel, q)
+            if cand is not None:
+                out.append(cand)
+        return out
+
+    def _candidate_from_release(self, rel, q):
+        title_raw = rel.get("title") or ""
+        # search results have "Artist - Album"; release details have just album title
+        album = title_raw
+        artists = []
+        if " - " in title_raw and not rel.get("artists"):
+            a, album = title_raw.split(" - ", 1)
+            artists = [a.strip()]
+        for a in rel.get("artists") or []:
+            name = re.sub(r"\s+\(\d+\)$", "", (a.get("name") or "")).strip()
+            if name and name.upper() != "VARIOUS":
+                artists.append(name)
+        if not artists and q.artist:
+            artists = [q.artist]
+
+        track_title = q.title or ""
+        track_no = 0
+        track_total = 0
+        duration = 0.0
+        tracklist = rel.get("tracklist") or []
+        tracks = [t for t in tracklist if (t.get("type_") or "").lower() in ("track", "")]
+        if tracks:
+            track_total = len(tracks)
+            best = None
+            best_score = -1.0
+            for i, t in enumerate(tracks, 1):
+                tt = (t.get("title") or "").strip()
+                sc = text_sim(tt, q.title) if q.title else 0.0
+                if sc > best_score:
+                    best_score = sc
+                    best = (i, t)
+            if best and (best_score >= 0.45 or not q.title):
+                track_no, tr = best
+                track_title = (tr.get("title") or track_title).strip() or track_title
+                duration = self._parse_duration(tr.get("duration") or "")
+                # track-level artists
+                tarts = [re.sub(r"\s+\(\d+\)$", "", (a.get("name") or "")).strip()
+                         for a in tr.get("artists") or [] if a.get("name")]
+                if tarts:
+                    artists = [a for a in tarts if a.upper() != "VARIOUS"] or artists
+
+        # Skip obviously irrelevant release when we couldn't match a track
+        # Search-result fallback has no tracklist; don't guess track title.
+        if q.title and not tracks:
+            return None
+        if q.title and tracks and text_sim(track_title, q.title) < 0.35:
+            return None
+
+        year = rel.get("year") or 0
+        date = str(rel.get("released") or year or "")
+        if len(date) == 4:
+            date = str(year or date)
+        styles = rel.get("styles") or rel.get("genre") or []
+        genre = ", ".join([s for s in styles if s][:2])
+        cover = rel.get("cover_image") or (rel.get("images") or [{}])[0].get("uri") or rel.get("thumb") or ""
+        if cover and "spacer.gif" in cover:
+            cover = ""
+        cover_size = 600 if cover else 0
+        # prefer primary image size if present
+        for img in rel.get("images") or []:
+            if img.get("type") == "primary" and img.get("uri"):
+                cover = img["uri"]
+                cover_size = int(img.get("width") or cover_size or 600)
+                break
+
+        return Candidate(
+            source=self.key,
+            title=track_title or album,
+            artists=artists,
+            album=album,
+            date=date[:10] if date else "",
+            genre=genre,
+            track_no=track_no,
+            track_total=track_total,
+            cover_url=cover,
+            cover_size=cover_size,
+            duration=duration,
+        )
+
+    @staticmethod
+    def _parse_duration(s):
+        s = (s or "").strip()
+        if not s or ":" not in s:
+            return 0.0
+        parts = s.split(":")
+        try:
+            if len(parts) == 2:
+                return int(parts[0]) * 60 + int(parts[1])
+            if len(parts) == 3:
+                return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
+        except ValueError:
+            return 0.0
+        return 0.0
+
+
 SOURCE_CLASSES = {"yandex": YandexSource, "spotify": SpotifySource, "deezer": DeezerSource,
-                  "apple": AppleSource, "musicbrainz": MusicBrainzSource}
+                  "apple": AppleSource, "musicbrainz": MusicBrainzSource, "discogs": DiscogsSource}
 
 
 # --------------------------------------------------------------------------- #

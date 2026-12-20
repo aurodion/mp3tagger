@@ -501,6 +501,7 @@
     $('#set-spotify-id').value = s.spotify_id || '';
     $('#set-spotify-secret').value = s.spotify_secret || '';
     $('#set-yandex-token').value = s.yandex_token || '';
+    $('#set-discogs-token').value = s.discogs_token || '';
     $('#set-apple-country').value = s.apple_country || 'US';
     $('#set-proxy').value = s.proxy || '';
     $('#set-yandex-proxy').value = s.yandex_proxy || '';
@@ -524,6 +525,7 @@
       spotify_id: $('#set-spotify-id').value.trim(),
       spotify_secret: $('#set-spotify-secret').value.trim(),
       yandex_token: $('#set-yandex-token').value.trim(),
+      discogs_token: $('#set-discogs-token').value.trim(),
       apple_country: $('#set-apple-country').value.trim() || 'US',
       proxy: $('#set-proxy').value.trim(),
       yandex_proxy: $('#set-yandex-proxy').value.trim(),

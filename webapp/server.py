@@ -294,6 +294,7 @@ def settings_public():
     s = settings.data.copy()
     s["spotify_configured"] = bool(settings["spotify_id"].strip() and settings["spotify_secret"].strip())
     s["yandex_configured"] = bool(settings["yandex_token"].strip())
+    s["discogs_configured"] = bool((settings.data.get("discogs_token") or "").strip())
     return s
 
 
@@ -310,7 +311,7 @@ def proxy_status():
 @app.post("/api/settings")
 def update_settings(payload: dict):
     allowed = {"sources", "fields", "spotify_id", "spotify_secret", "yandex_token", "apple_country",
-               "proxy", "yandex_proxy", "cover_max", "artist_sep", "id3_version", "keep_days",
+               "discogs_token", "proxy", "yandex_proxy", "cover_max", "artist_sep", "id3_version", "keep_days",
                "auto_clean", "backup_covers", "backup_dir"}
     for k, v in payload.items():
         if k in ("sources", "fields") and isinstance(v, dict):
