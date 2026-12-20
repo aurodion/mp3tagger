@@ -224,7 +224,7 @@ docker exec -it mp3tagger sh -lc 'id; touch /music/.write_test && rm -f /music/.
 - Проверьте volume: `/mnt/mediadrive/music_sorted:/music`
 - Убедитесь, что папка существует на сервере и примонтирована
 
-### Порт 8080 занят
+### Порт занят (например, 8095)
 В compose поменяйте маппинг, например:
 
 ```yaml
