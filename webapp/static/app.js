@@ -591,7 +591,7 @@
     const t = theme || (localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light');
     document.documentElement.dataset.theme = t;
     const btn = $('#btn-theme');
-    if (btn) btn.textContent = t === 'dark' ? 'Тема: Сонячна' : 'Тема: Темна';
+    if (btn) btn.textContent = t === 'dark' ? 'Тема: Темна' : 'Тема: Сонячна';
   }
   function toggleTheme() {
     const cur = document.documentElement.dataset.theme || 'light';
