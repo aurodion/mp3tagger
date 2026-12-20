@@ -45,7 +45,7 @@ net = core.Net(settings)
 backups = core.BackupStore(settings)
 
 # ---- state ----
-lock = threading.Lock()
+lock = threading.RLock()
 state = {
     "folder": "",
     "tracks": [],          # list[core.Track]
