@@ -226,8 +226,9 @@
         <label>Spotify Client Secret<input class="input" id="set-spotify-secret" type="password"></label>
         <label>Yandex token<input class="input" id="set-yandex-token" type="password" placeholder="необов'язково"></label>
         <label>Країна Apple Music<input class="input" id="set-apple-country" maxlength="2" placeholder="US"></label>
-        <label>Прокси (усі джерела)<input class="input" id="set-proxy" placeholder="http://127.0.0.1:8080"></label>
-        <label>Прокси для Яндесу<input class="input" id="set-yandex-proxy" placeholder="якщо порожньо — як загальний"></label>
+        <label>Прокси (усі джерела)<textarea class="input" id="set-proxy" rows="3" placeholder="http://ip:port&#10;socks5://ip:port"></textarea></label>
+        <label>Прокси для Яндесу (по одному на рядок)<textarea class="input" id="set-yandex-proxy" rows="3" placeholder="якщо порожньо — як загальний"></textarea></label>
+        <div class="muted small" id="proxy-status" style="grid-column:1/-1"></div>
         <label>Обложка не більше (px)<input class="input" id="set-cover-max" type="number" min="0" step="100"></label>
         <label>Розділитель виконавців<input class="input" id="set-sep" placeholder="; "></label>
         <label>Версія тегів MP3

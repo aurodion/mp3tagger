@@ -299,6 +299,11 @@ def get_settings():
     return settings_public()
 
 
+@app.get("/api/proxy_status")
+def proxy_status():
+    return {"general": net.proxy_status(), "yandex": yandex_net.proxy_status()}
+
+
 @app.post("/api/settings")
 def update_settings(payload: dict):
     allowed = {"sources", "fields", "spotify_id", "spotify_secret", "yandex_token", "apple_country",

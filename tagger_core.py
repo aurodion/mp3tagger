@@ -630,40 +630,130 @@ class NetError(Exception):
 
 
 class Net:
+    """HTTP client with a rotating proxy list (one proxy per line).
+
+    A failed proxy is put on a short cooldown and the next one is used
+    immediately. Empty yandex_proxy falls back to the general proxy list.
+    """
+
+    FAILED_COOLDOWN = 60
+    BLOCK_STATUS = (403, 407)
+
     def __init__(self, settings, proxy_key="proxy"):
         self.settings = settings
         self.proxy_key = proxy_key
         self.local = threading.local()
+        self.proxy_lock = threading.RLock()
+        self.current = ""
+        self.failed_until = {}
 
-    def session(self):
+    def _raw_proxy(self):
+        if hasattr(self.settings, "data"):
+            v = self.settings.data.get(self.proxy_key) or ""
+            if not v and self.proxy_key != "proxy":
+                v = self.settings.data.get("proxy") or ""
+        else:
+            v = self.settings.get(self.proxy_key) or ""
+            if not v and self.proxy_key != "proxy":
+                v = self.settings.get("proxy") or ""
+        return str(v)
+
+    def proxy_list(self):
+        raw = self._raw_proxy()
+        chunks = re.split(r"[\r\n]+", raw)
+        if len(chunks) == 1:
+            chunks = re.split(r"[,;]+", raw)
+        out = []
+        for ch in chunks:
+            ch = ch.strip()
+            if not ch or ch.startswith("#"):
+                continue
+            px = normalize_proxy(ch)
+            if px and px not in out:
+                out.append(px)
+        return out
+
+    def proxy_status(self):
+        lst = self.proxy_list()
+        now = time.time()
+        return {
+            "current": self.current_proxy(),
+            "proxies": lst,
+            "failed": [p for p in lst if self.failed_until.get(p, 0) > now],
+        }
+
+    def current_proxy(self):
+        lst = self.proxy_list()
+        if not lst:
+            self.current = ""
+            return ""
+        now = time.time()
+        live = [p for p in lst if self.failed_until.get(p, 0) <= now] or lst
+        with self.proxy_lock:
+            if self.current not in live:
+                self.current = live[0]
+            return self.current
+
+    def mark_proxy_failed(self, px):
+        lst = self.proxy_list()
+        if len(lst) < 2:
+            return self.current_proxy()
+        now = time.time()
+        with self.proxy_lock:
+            self.failed_until[px] = now + self.FAILED_COOLDOWN
+            idx = lst.index(px) if px in lst else -1
+            for step in range(1, len(lst) + 1):
+                cand = lst[(idx + step) % len(lst)]
+                if cand != px and self.failed_until.get(cand, 0) <= now:
+                    self.current = cand
+                    return cand
+            self.failed_until.clear()
+            self.current = lst[(idx + 1) % len(lst)] if idx >= 0 else lst[0]
+            return self.current
+
+    def session(self, proxy=None):
         s = getattr(self.local, "s", None)
         if s is None:
             s = requests.Session()
             s.headers["User-Agent"] = UA
             self.local.s = s
-        px = ""
-        if hasattr(self.settings, "data"):
-            px = normalize_proxy(self.settings.data.get(self.proxy_key))
-        if not px and self.proxy_key != "proxy":
-            px = normalize_proxy(self.settings["proxy"])
-        if not px and not hasattr(self.settings, "data"):
-            px = normalize_proxy(self.settings.get("proxy"))
+        px = proxy if proxy is not None else self.current_proxy()
         s.proxies = {"http": px, "https": px} if px else {}
         return s
 
     def get(self, url, params=None, headers=None, timeout=20, retries=2, retry_status=(429, 500, 502, 503, 504)):
+        proxies = self.proxy_list()
+        attempts = retries + 1 + max(0, len(proxies) - 1)
         r = None
-        for attempt in range(retries + 1):
-            r = self.session().get(url, params=params, headers=headers, timeout=timeout)
-            if r.status_code in retry_status and attempt < retries:
-                try:
-                    wait = float(r.headers.get("Retry-After") or 0)
-                except ValueError:
-                    wait = 0
-                time.sleep(min(wait or (3 + attempt * 5), 30))
-                continue
+        last_err = None
+        px = self.current_proxy()
+        for attempt in range(attempts):
+            try:
+                r = self.session(px).get(url, params=params, headers=headers, timeout=timeout)
+                if r.status_code in self.BLOCK_STATUS and len(proxies) > 1 and attempt < attempts - 1:
+                    px = self.mark_proxy_failed(px)
+                    continue
+                if r.status_code in retry_status and attempt < attempts - 1:
+                    try:
+                        wait = float(r.headers.get("Retry-After") or 0)
+                    except ValueError:
+                        wait = 0
+                    time.sleep(min(wait or (3 + attempt * 5), 30))
+                    if len(proxies) > 1:
+                        px = self.mark_proxy_failed(px)
+                    continue
+                return r
+            except (requests.exceptions.ProxyError,
+                    requests.exceptions.ConnectionError,
+                    requests.exceptions.Timeout,
+                    requests.exceptions.SSLError) as e:
+                last_err = e
+                if len(proxies) <= 1 or attempt == attempts - 1:
+                    raise
+                px = self.mark_proxy_failed(px)
+        if r is not None:
             return r
-        return r
+        raise last_err or NetError("немає доступного прокси")
 
     def json(self, url, **kw):
         r = self.get(url, **kw)

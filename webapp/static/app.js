@@ -457,6 +457,20 @@
   };
 
   // ---- settings ----
+  async function renderProxyStatus() {
+    const box = $('#proxy-status');
+    if (!box) return;
+    try {
+      const d = await api('/api/proxy_status');
+      const fmt = (x, name) => {
+        if (!x.proxies.length) return `${name}: немає`;
+        const paused = x.failed.length ? ` · на паузі: ${x.failed.length}` : '';
+        return `${name}: ${x.proxies.length} шт. · зараз ${esc(x.current || '—')}${paused}`;
+      };
+      box.innerHTML = fmt(d.general, 'Загальний') + '<br>' + fmt(d.yandex, 'Яндес');
+    } catch(e) { box.textContent = ''; }
+  }
+
   async function openSettings() {
     const s = await api('/api/settings');
     state.settings = s;
@@ -473,6 +487,7 @@
     $('#set-auto-clean').checked = !!s.auto_clean;
     $('#set-backup-covers').checked = !!s.backup_covers;
     $('#modal-settings').classList.remove('hidden');
+    renderProxyStatus();
   }
   async function saveSettings() {
     const payload = {
@@ -491,6 +506,7 @@
     };
     try {
       state.settings = await api('/api/settings', {method:'POST', body: JSON.stringify(payload)});
+      await renderProxyStatus();
       // refresh sources availability
       const sources = await api('/api/sources');
       state.sourcesMeta = sources.sources;
