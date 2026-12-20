@@ -210,6 +210,7 @@ class Settings:
         "yandex_token": "",
         "apple_country": "US",
         "proxy": "",
+        "yandex_proxy": "",   # окремий прокси тільки для Яндекс Музики
         "cover_max": 1200,
         "artist_sep": "; ",
         "id3_version": 3,
@@ -607,8 +608,9 @@ class NetError(Exception):
 
 
 class Net:
-    def __init__(self, settings):
+    def __init__(self, settings, proxy_key="proxy"):
         self.settings = settings
+        self.proxy_key = proxy_key
         self.local = threading.local()
 
     def session(self):
@@ -617,7 +619,13 @@ class Net:
             s = requests.Session()
             s.headers["User-Agent"] = UA
             self.local.s = s
-        px = (self.settings["proxy"] or "").strip()
+        px = ""
+        if hasattr(self.settings, "data"):
+            px = (self.settings.data.get(self.proxy_key) or "").strip()
+        if not px and self.proxy_key != "proxy":
+            px = (self.settings["proxy"] or "").strip()
+        if not px and not hasattr(self.settings, "data"):
+            px = (self.settings.get("proxy") or "").strip()
         s.proxies = {"http": px, "https": px} if px else {}
         return s
 

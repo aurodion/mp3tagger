@@ -42,6 +42,9 @@ app = FastAPI(title="Music Tagger")
 
 settings = core.Settings()
 net = core.Net(settings)
+# Yandex can be blocked in some countries; keep its own proxy so other sources
+# are not slowed down. Empty value falls back to the general proxy in Net.
+yandex_net = core.Net(settings, proxy_key="yandex_proxy")
 backups = core.BackupStore(settings)
 
 # ---- state ----
@@ -299,7 +302,8 @@ def get_settings():
 @app.post("/api/settings")
 def update_settings(payload: dict):
     allowed = {"sources", "fields", "spotify_id", "spotify_secret", "yandex_token", "apple_country",
-               "proxy", "cover_max", "artist_sep", "id3_version", "keep_days", "auto_clean", "backup_covers", "backup_dir"}
+               "proxy", "yandex_proxy", "cover_max", "artist_sep", "id3_version", "keep_days",
+               "auto_clean", "backup_covers", "backup_dir"}
     for k, v in payload.items():
         if k in ("sources", "fields") and isinstance(v, dict):
             settings.data.setdefault(k, {}).update({kk: bool(vv) for kk, vv in v.items()})
@@ -325,7 +329,7 @@ def update_settings(payload: dict):
 def get_sources():
     out = []
     for k, name, _ in core.SOURCES:
-        src = core.SOURCE_CLASSES[k](net, settings)
+        src = core.SOURCE_CLASSES[k](source_net(k), settings)
         out.append({"key": k, "name": name, "available": src.available(), "reason": src.unavailable_reason()})
     return {"sources": out, "fields": core.FIELDS}
 
@@ -344,8 +348,12 @@ def stop_job():
     j["status"] = "stopped"
 
 
+def source_net(key):
+    return yandex_net if key == "yandex" else net
+
+
 def make_runner_sources(keys):
-    return [core.SOURCE_CLASSES[k](net, settings) for k in keys if k in core.SOURCE_CLASSES]
+    return [core.SOURCE_CLASSES[k](source_net(k), settings) for k in keys if k in core.SOURCE_CLASSES]
 
 
 @app.post("/api/search/start")
@@ -360,7 +368,7 @@ def start_search(payload: dict):
         # filter unavailable
         available = []
         for k in selected:
-            src = core.SOURCE_CLASSES[k](net, settings)
+            src = core.SOURCE_CLASSES[k](source_net(k), settings)
             if src.available():
                 available.append(k)
         if not available:
@@ -548,11 +556,12 @@ def manual_search(idx: int, payload: dict):
         q = core.Query(free=title, duration=t.duration)
     elif artist and title:
         q = core.Query(artist=artist, title=title, duration=t.duration)
-    src_keys = [k for k in state.get("active_sources") or [s[0] for s in core.SOURCES] if core.SOURCE_CLASSES[k](net, settings).available()]
+    src_keys = [k for k in state.get("active_sources") or [s[0] for s in core.SOURCES]
+                if core.SOURCE_CLASSES[k](source_net(k), settings).available()]
     out = []
     errs = []
     for k in src_keys:
-        src = core.SOURCE_CLASSES[k](net, settings)
+        src = core.SOURCE_CLASSES[k](source_net(k), settings)
         try:
             out.extend(src.search(q))
         except Exception as e:
@@ -606,6 +615,12 @@ def apply_candidate(idx: int, payload: dict):
 
 
 # ---- cover proxy (for preview of candidate covers) ----
+def cover_net(url):
+    """Yandex cover CDN is blocked in the same regions as its API."""
+    host = url.split("//", 1)[-1].split("/", 1)[0].lower()
+    return yandex_net if ("yandex." in host or "yastatic." in host) else net
+
+
 def cover_data(url):
     """Download and cache a cover once. Reused by preview and by the writer."""
     data = state["cover_cache"].get(url)
@@ -614,7 +629,7 @@ def cover_data(url):
     with cover_lock:
         data = state["cover_cache"].get(url)
         if not data:
-            data = net.content(url)
+            data = cover_net(url).content(url)
             w, h = core.image_dims(data)
             if w <= 0:
                 raise ValueError("not image")

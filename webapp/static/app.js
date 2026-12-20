@@ -465,6 +465,7 @@
     $('#set-yandex-token').value = s.yandex_token || '';
     $('#set-apple-country').value = s.apple_country || 'US';
     $('#set-proxy').value = s.proxy || '';
+    $('#set-yandex-proxy').value = s.yandex_proxy || '';
     $('#set-cover-max').value = s.cover_max ?? 1200;
     $('#set-sep').value = s.artist_sep || '; ';
     $('#set-id3').value = String(s.id3_version || 3);
@@ -480,6 +481,7 @@
       yandex_token: $('#set-yandex-token').value.trim(),
       apple_country: $('#set-apple-country').value.trim() || 'US',
       proxy: $('#set-proxy').value.trim(),
+      yandex_proxy: $('#set-yandex-proxy').value.trim(),
       cover_max: parseInt($('#set-cover-max').value || '1200', 10),
       artist_sep: $('#set-sep').value || '; ',
       id3_version: parseInt($('#set-id3').value, 10),
