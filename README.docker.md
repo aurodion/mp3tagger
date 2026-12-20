@@ -63,9 +63,9 @@ Portainer -> **Stacks** -> **Add stack**:
 
 ### 3) Откройте веб-интерфейс
 
-- `http://<IP_СЕРВЕРА>:8095`
+- `http://<IP_СЕРВЕРА>:8075`
 
-Например: `http://192.168.1.10:8095`
+Например: `http://192.168.1.10:8075`
 
 ---
 
@@ -81,7 +81,7 @@ services:
     image: your-registry/mp3tagger-web:latest
     container_name: mp3tagger
     ports:
-      - "8095:8080"
+      - "8075:8080"
     volumes:
       - /home/media/dockercompose/mp3tagger/config:/config
       - /mnt/mediadrive/music_sorted:/music
@@ -229,10 +229,10 @@ docker exec -it mp3tagger sh -lc 'id; touch /music/.write_test && rm -f /music/.
 
 ```yaml
 ports:
-  - "8095:8080"
+  - "8075:8080"
 ```
 
-Тогда UI будет на `http://<IP_СЕРВЕРА>:8095`.
+Тогда UI будет на `http://<IP_СЕРВЕРА>:8075`.
 
 ## Безопасность
 

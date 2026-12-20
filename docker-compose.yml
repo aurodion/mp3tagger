@@ -3,7 +3,7 @@ services:
     build: .
     container_name: mp3tagger
     ports:
-      - "8095:8080"
+      - "8075:8080"
     volumes:
       - /home/media/dockercompose/mp3tagger/config:/config
       - /mnt/mediadrive/music_sorted:/music
