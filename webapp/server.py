@@ -73,9 +73,10 @@ def emit(event, data):
 
 
 def reset_events():
+    # Keep event_id monotonic: connected SSE clients track the last id they saw.
+    # Resetting it to 0 made every event after a re-scan invisible to them.
     with lock:
         state["events"] = []
-        state["event_id"] = 0
 
 
 def safe_music_path(rel: str) -> str:
