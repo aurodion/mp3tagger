@@ -99,6 +99,28 @@ def app_dir():
     return d
 
 
+def normalize_proxy(value):
+    """Accept proxy URLs and paste-friendly forms like '92.51.13.112 8080 HTTP'."""
+    px = (value or "").strip().strip(";,").strip()
+    if not px:
+        return ""
+    if "://" in px:
+        return px
+    parts = [p for p in px.replace("\t", " ").split() if p]
+    schemes = {"http": "http", "https": "https", "socks5": "socks5",
+               "socks4": "socks4", "socks": "socks5"}
+    scheme = next((schemes[p.lower()] for p in parts if p.lower() in schemes), "http")
+    hosts = [p for p in parts if ":" in p or ("." in p and not p.isdigit())]
+    if not hosts:
+        return px
+    host = hosts[0].strip("[]").split(":")[0]
+    ports = [p for p in parts if p.isdigit() and p != hosts[0]]
+    port = ports[0] if ports else (hosts[0].split(":", 1)[1] if ":" in hosts[0] else "")
+    if not port or not port.isdigit():
+        return px
+    return f"{scheme}://{host}:{port}"
+
+
 def plural(n, one, few, many):
     n = abs(int(n)) % 100
     n1 = n % 10
@@ -621,11 +643,11 @@ class Net:
             self.local.s = s
         px = ""
         if hasattr(self.settings, "data"):
-            px = (self.settings.data.get(self.proxy_key) or "").strip()
+            px = normalize_proxy(self.settings.data.get(self.proxy_key))
         if not px and self.proxy_key != "proxy":
-            px = (self.settings["proxy"] or "").strip()
+            px = normalize_proxy(self.settings["proxy"])
         if not px and not hasattr(self.settings, "data"):
-            px = (self.settings.get("proxy") or "").strip()
+            px = normalize_proxy(self.settings.get("proxy"))
         s.proxies = {"http": px, "https": px} if px else {}
         return s
 
