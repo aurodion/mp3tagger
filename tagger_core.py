@@ -3,6 +3,7 @@
 """Core logic for Music Tagger (GUI-free). Extracted from music_tagger.py."""
 
 import io
+import os
 import re
 import json
 import time
