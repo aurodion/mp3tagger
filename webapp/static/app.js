@@ -471,9 +471,33 @@
     } catch(e) { box.textContent = ''; }
   }
 
+  function renderSettingsSources() {
+    const root = $('#settings-sources');
+    if (!root) return;
+    root.innerHTML = '';
+    for (const s of state.sourcesMeta) {
+      const checked = !!(state.settings.sources && state.settings.sources[s.key]);
+      const id = `set-src-${s.key}`;
+      const label = document.createElement('label');
+      label.className = 'check';
+      const reason = !s.available ? ` <span class="muted small">— ${esc(s.reason||'потрібні налаштування')}</span>` : '';
+      label.innerHTML = `<input type="checkbox" id="${id}" ${checked?'checked':''}> <span>${esc(s.name)}${reason}</span>`;
+      root.appendChild(label);
+      label.querySelector('input').addEventListener('change', (e) => {
+        state.settings.sources = state.settings.sources || {};
+        state.settings.sources[s.key] = e.target.checked;
+        renderSources();
+      });
+    }
+  }
+
   async function openSettings() {
     const s = await api('/api/settings');
     state.settings = s;
+    try {
+      const sources = await api('/api/sources');
+      state.sourcesMeta = sources.sources;
+    } catch {}
     $('#set-spotify-id').value = s.spotify_id || '';
     $('#set-spotify-secret').value = s.spotify_secret || '';
     $('#set-yandex-token').value = s.yandex_token || '';
@@ -486,10 +510,16 @@
     $('#set-keep-days').value = s.keep_days ?? 30;
     $('#set-auto-clean').checked = !!s.auto_clean;
     $('#set-backup-covers').checked = !!s.backup_covers;
+    renderSettingsSources();
     $('#modal-settings').classList.remove('hidden');
     renderProxyStatus();
   }
   async function saveSettings() {
+    const sources = { ...(state.settings.sources || {}) };
+    for (const s of state.sourcesMeta) {
+      const el = $(`#set-src-${s.key}`);
+      if (el) sources[s.key] = el.checked;
+    }
     const payload = {
       spotify_id: $('#set-spotify-id').value.trim(),
       spotify_secret: $('#set-spotify-secret').value.trim(),
@@ -503,6 +533,7 @@
       keep_days: parseInt($('#set-keep-days').value || '30', 10),
       auto_clean: $('#set-auto-clean').checked,
       backup_covers: $('#set-backup-covers').checked,
+      sources,
     };
     try {
       state.settings = await api('/api/settings', {method:'POST', body: JSON.stringify(payload)});
