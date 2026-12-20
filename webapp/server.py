@@ -139,7 +139,10 @@ def track_to_dict(t: core.Track):
     for k in PILL_ORDER:
         if k in (state.get("active_sources") or []) or k in t.results or k in t.errors or k in t.running:
             text, kind = t.source_state(k)
-            src_status[k] = {"text": text, "kind": kind, "short": core.SOURCE_SHORT.get(k, k)}
+            src_status[k] = {
+                "text": text, "kind": kind, "short": core.SOURCE_SHORT.get(k, k),
+                "error": t.errors.get(k, ""),
+            }
     return {
         "idx": t.idx,
         "path": t.path,

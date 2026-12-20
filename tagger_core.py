@@ -28,7 +28,7 @@ from mutagen.mp4 import MP4, MP4Cover, MP4FreeForm
 
 APP_NAME = "Music Tagger"
 APP_VERSION = "1.0"
-UA = f"MusicTagger/{APP_VERSION} ( tag editor )"
+UA = f"MusicTagger/{APP_VERSION} (https://github.com/aurodion/mp3tagger)"
 
 # --------------------------------------------------------------------------- #
 #  Константы
@@ -1143,7 +1143,9 @@ class Track:
         """-> (текст, вид плашки)"""
         short = SOURCE_SHORT[key]
         if key in self.errors:
-            return f"{short}: помилка", "red"
+            err = self.errors.get(key) or "помилка"
+            msg = err if len(err) <= 28 else err[:27] + "…"
+            return f"{short}: {msg}", "red"
         if key not in self.results:
             return f"{short}…", "gray"
         lst = self.results[key]
