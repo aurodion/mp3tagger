@@ -12,21 +12,21 @@
       <div class="logo">♪</div>
       <div>
         <div class="brand-title">Music Tagger</div>
-        <div class="brand-sub">веб-интерфейс для локальной библиотеки</div>
+        <div class="brand-sub">веб-інтерфейс для локальної бібліотеки</div>
       </div>
     </div>
     <div class="top-actions">
-      <button class="btn ghost" id="btn-backups">Резервные копии</button>
-      <button class="btn ghost" id="btn-settings" title="Настройки">⚙ Настройки</button>
+      <button class="btn ghost" id="btn-backups">Резервні копії</button>
+      <button class="btn ghost" id="btn-settings" title="Налаштування">⚙ Налаштування</button>
       <button class="btn ghost hidden" id="btn-logout" title="Выйти">Выйти</button>
     </div>
   </header>
 
   <nav class="steps" id="steps">
     <button class="step active" data-step="0"><span class="num">1</span><span>Папка</span></button>
-    <button class="step" data-step="1"><span class="num">2</span><span>Поиск метаданных</span></button>
-    <button class="step" data-step="2"><span class="num">3</span><span>Подтверждение</span></button>
-    <button class="step" data-step="3"><span class="num">4</span><span>Запись в файлы</span></button>
+    <button class="step" data-step="1"><span class="num">2</span><span>Пошук метаданих</span></button>
+    <button class="step" data-step="2"><span class="num">3</span><span>Перевірка</span></button>
+    <button class="step" data-step="3"><span class="num">4</span><span>Запись у файлі</span></button>
   </nav>
 
   <main class="page">
@@ -35,20 +35,20 @@
       <div class="grid-2">
         <div class="stack">
           <div class="card">
-            <h2>Папка с музыкой</h2>
-            <p class="muted">Выберите папку внутри смонтированной библиотеки (<code id="music-root">/music</code>). Подпапки сканируются автоматически.</p>
+            <h2>Папка з музикою</h2>
+            <p class="muted">Виберіть папку всередині смонтованої бібліотеки (<code id="music-root">/music</code>). Підпапки скануються автоматично.</p>
             <div class="path-row">
-              <input id="folder-input" class="input" placeholder="Например: Rock/Queen" />
-              <button class="btn" id="btn-browse">Обзор…</button>
-              <button class="btn primary" id="btn-scan">Сканировать</button>
+              <input id="folder-input" class="input" placeholder="Наприклад: Rock/Queen" />
+              <button class="btn" id="btn-browse">Оберіть папку…</button>
+              <button class="btn primary" id="btn-scan">Сканувати</button>
             </div>
             <div id="scan-status" class="muted status-line"></div>
           </div>
 
           <div class="card">
             <div class="card-head">
-              <h3>Найденные треки <span id="track-count" class="muted"></span></h3>
-              <div class="muted small">Проверьте список перед поиском</div>
+              <h3>Знайдені треки <span id="track-count" class="muted"></span></h3>
+              <div class="muted small">Перевірте список перед пошуком</div>
             </div>
             <div id="track-list-preview" class="track-list compact"></div>
           </div>
@@ -56,22 +56,22 @@
 
         <div class="stack">
           <div class="card">
-            <h3>Где искать</h3>
+            <h3>Де шукати</h3>
             <div id="sources-list" class="check-grid"></div>
-            <div class="muted small" style="margin-top:10px">Ключи Spotify/Яндекс задаются в настройках (⚙).</div>
+            <div class="muted small" style="margin-top:10px">Ключі Spotify/Яндекс задаються в налаштуваннях (⚙).</div>
           </div>
           <div class="card">
-            <h3>Что обновлять</h3>
+            <h3>Що оновлювати</h3>
             <div id="fields-list" class="check-grid two-col"></div>
           </div>
           <div class="card note">
-            Перед записью создаётся резервная копия тегов и обложек. Изменения можно отменить.
+            Перед записом створюється резервна копія тегів і обложок. Зміни можна скасувати.
           </div>
         </div>
       </div>
       <div class="footer-actions">
-        <div class="muted">После сканирования можно запускать поиск метаданных.</div>
-        <button class="btn primary" id="btn-start-search">Начать поиск →</button>
+        <div class="muted">Після сканування можна запускати пошук метаданих.</div>
+        <button class="btn primary" id="btn-start-search">Почати пошук →</button>
       </div>
     </section>
 
@@ -80,12 +80,12 @@
       <div class="card">
         <div class="row-between">
           <div>
-            <h2 id="search-title">Ищем метаданные…</h2>
+            <h2 id="search-title">Шукаємо метадані…</h2>
             <div id="search-sub" class="muted"></div>
           </div>
           <div class="row gap">
             <button class="btn" id="btn-pause">Пауза</button>
-            <button class="btn" id="btn-stop">Стоп</button>
+            <button class="btn" id="btn-stop">Зупинити</button>
           </div>
         </div>
         <div class="progress-wrap"><div class="progress-bar" id="search-bar"></div></div>
@@ -93,8 +93,8 @@
         <div id="search-counts" class="muted status-line"></div>
       </div>
       <div class="footer-actions">
-        <div class="muted">Можно перейти к проверке, пока поиск ещё идёт.</div>
-        <button class="btn primary" id="btn-to-review">Проверить найденное →</button>
+        <div class="muted">Можна перейти до перевірки, поки пошук ще йде.</div>
+        <button class="btn primary" id="btn-to-review">Перевірити знайдене →</button>
       </div>
     </section>
 
@@ -113,9 +113,9 @@
             <div class="review-top">
               <div class="covers">
                 <div class="cover-col">
-                  <div class="muted small center">Было</div>
+                  <div class="muted small center">Було</div>
                   <div class="cover-box" id="old-cover"></div>
-                  <div class="muted small center" id="old-cover-cap">нет обложки</div>
+                  <div class="muted small center" id="old-cover-cap">немає обложки</div>
                 </div>
                 <div class="arrow">→</div>
                 <div class="cover-col">
@@ -127,10 +127,10 @@
               </div>
               <div class="review-meta">
                 <div class="eyebrow muted" id="review-file"></div>
-                <h2 id="review-title">Выберите трек</h2>
+                <h2 id="review-title">Оберіть трек</h2>
                 <div id="review-sub" class="muted"></div>
                 <div class="candidates-block">
-                  <div class="label">Варианты</div>
+                  <div class="label">Варіанти</div>
                   <div id="candidates" class="candidates"></div>
                 </div>
               </div>
@@ -139,11 +139,11 @@
           <div class="card">
             <div class="row-between">
               <h3>Поля</h3>
-              <div class="muted small">Можно поправить значение перед подтверждением</div>
+              <div class="muted small">Можна поправити значення перед підтвердженням</div>
             </div>
             <div class="table-wrap">
               <table class="fields-table">
-                <thead><tr><th>Поле</th><th>Сейчас в файле</th><th>Новое значение</th></tr></thead>
+                <thead><tr><th>Поле</th><th>Зараз у файлу</th><th>Нове значення</th></tr></thead>
                 <tbody id="fields-tbody"></tbody>
               </table>
             </div>
@@ -152,13 +152,13 @@
       </div>
       <div class="footer-actions">
         <div class="row gap">
-          <button class="btn" id="btn-skip">Пропустить</button>
-          <button class="btn" id="btn-manual">Искать вручную</button>
+          <button class="btn" id="btn-skip">Пропустити</button>
+          <button class="btn" id="btn-manual">Шукати вручну</button>
         </div>
         <div class="row gap">
           <span id="review-counts" class="muted"></span>
-          <button class="btn" id="btn-bulk">Подтвердить все с 95%+</button>
-          <button class="btn primary" id="btn-confirm-next">Подтвердить и дальше →</button>
+          <button class="btn" id="btn-bulk">Підтвердити всі з 95%+</button>
+          <button class="btn primary" id="btn-confirm-next">Підтвердити й далі →</button>
         </div>
       </div>
     </section>
@@ -166,35 +166,35 @@
     <!-- STEP 3 -->
     <section class="view hidden" id="view-3">
       <div class="card" id="write-progress-card">
-        <h2 id="write-title">Запись</h2>
-        <div id="write-sub" class="muted">Нажмите «Записать в файлы», когда будете готовы.</div>
+        <h2 id="write-title">Запис</h2>
+        <div id="write-sub" class="muted">Натисніть «Записати в файли», коли ви готові.</div>
         <div class="progress-wrap"><div class="progress-bar" id="write-bar"></div></div>
       </div>
       <div class="grid-2">
         <div class="card">
           <div class="row-between">
-            <h3>Что изменилось</h3>
+            <h3>Що змінилось</h3>
             <div id="write-summary" class="muted"></div>
           </div>
           <div id="write-results" class="track-list"></div>
         </div>
         <div class="stack">
           <div class="card">
-            <h3>Резервная копия</h3>
+            <h3>Резервна копія</h3>
             <div id="backup-info" class="muted">Появится после записи.</div>
           </div>
           <div class="card accent" id="undo-card" style="display:none">
-            <h3>Не понравился результат?</h3>
-            <p class="muted">Можно вернуть прежние теги и обложки. Аудио не затрагивается.</p>
+            <h3>Не подобається результат?</h3>
+            <p class="muted">Можна повернути прежні теги і обложки. Аудіо не затрачується.</p>
             <div class="row gap">
-              <button class="btn danger" id="btn-undo-all">Отменить все изменения</button>
+              <button class="btn danger" id="btn-undo-all">Скасувати всі зміни</button>
             </div>
           </div>
         </div>
       </div>
       <div class="footer-actions">
         <button class="btn" id="btn-back-review">← К проверке</button>
-        <button class="btn primary" id="btn-write">Записать в файлы</button>
+        <button class="btn primary" id="btn-write">Записати в файли</button>
       </div>
     </section>
   </main>
@@ -202,14 +202,14 @@
   <!-- Browse modal -->
   <div class="modal hidden" id="modal-browse">
     <div class="modal-card">
-      <div class="modal-head"><h3>Выбор папки</h3><button class="btn ghost" data-close>✕</button></div>
+      <div class="modal-head"><h3>Вибір папки</h3><button class="btn ghost" data-close>✕</button></div>
       <div class="muted small" id="browse-path"></div>
       <div id="browse-list" class="browse-list"></div>
       <div class="modal-actions">
-        <button class="btn" id="btn-browse-up">Вверх</button>
+        <button class="btn" id="btn-browse-up">Назад</button>
         <div class="spacer"></div>
-        <button class="btn" data-close>Отмена</button>
-        <button class="btn primary" id="btn-browse-select">Выбрать эту папку</button>
+        <button class="btn" data-close>Скасувати</button>
+        <button class="btn primary" id="btn-browse-select">Обрати цю папку</button>
       </div>
     </div>
   </div>
@@ -217,31 +217,31 @@
   <!-- Settings modal -->
   <div class="modal hidden" id="modal-settings">
     <div class="modal-card wide">
-      <div class="modal-head"><h3>Настройки</h3><button class="btn ghost" data-close>✕</button></div>
+      <div class="modal-head"><h3>Налаштування</h3><button class="btn ghost" data-close>✕</button></div>
       <div class="form-grid">
         <label>Spotify Client ID<input class="input" id="set-spotify-id"></label>
         <label>Spotify Client Secret<input class="input" id="set-spotify-secret" type="password"></label>
-        <label>Yandex token<input class="input" id="set-yandex-token" type="password" placeholder="необязательно"></label>
+        <label>Yandex token<input class="input" id="set-yandex-token" type="password" placeholder="необов'язково"></label>
         <label>Страна Apple Music<input class="input" id="set-apple-country" maxlength="2" placeholder="US"></label>
         <label>Прокси<input class="input" id="set-proxy" placeholder="http://127.0.0.1:8080"></label>
         <label>Обложка не больше (px)<input class="input" id="set-cover-max" type="number" min="0" step="100"></label>
-        <label>Разделитель исполнителей<input class="input" id="set-sep" placeholder="; "></label>
-        <label>Версия тегов MP3
+        <label>Розділитель виконавців<input class="input" id="set-sep" placeholder="; "></label>
+        <label>Версія тегів MP3
           <select class="input" id="set-id3">
-            <option value="3">ID3v2.3 (лучше для Windows)</option>
+            <option value="3">ID3v2.3 (кращий для Windows)</option>
             <option value="4">ID3v2.4</option>
           </select>
         </label>
-        <label>Хранить копии (дней)<input class="input" id="set-keep-days" type="number" min="1"></label>
+        <label>Зберігати копії (дн.)<input class="input" id="set-keep-days" type="number" min="1"></label>
       </div>
       <div class="row gap wrap" style="margin-top:10px">
-        <label class="check"><input type="checkbox" id="set-auto-clean"> Удалять старые копии автоматически</label>
-        <label class="check"><input type="checkbox" id="set-backup-covers"> Копировать также обложки</label>
+        <label class="check"><input type="checkbox" id="set-auto-clean"> Видаляти старі копії автоматично</label>
+        <label class="check"><input type="checkbox" id="set-backup-covers"> Копіювати також обложки</label>
       </div>
       <div class="modal-actions">
         <div class="spacer"></div>
-        <button class="btn" data-close>Отмена</button>
-        <button class="btn primary" id="btn-save-settings">Сохранить</button>
+        <button class="btn" data-close>Скасувати</button>
+        <button class="btn primary" id="btn-save-settings">Зберегти</button>
       </div>
     </div>
   </div>
@@ -249,18 +249,18 @@
   <!-- Manual search modal -->
   <div class="modal hidden" id="modal-manual">
     <div class="modal-card wide">
-      <div class="modal-head"><h3>Поиск вручную</h3><button class="btn ghost" data-close>✕</button></div>
+      <div class="modal-head"><h3>Ручний пошук</h3><button class="btn ghost" data-close>✕</button></div>
       <div class="muted small" id="manual-file"></div>
       <div class="path-row">
-        <input class="input" id="manual-artist" placeholder="Исполнитель">
-        <input class="input" id="manual-title" placeholder="Название">
-        <button class="btn primary" id="btn-manual-search">Найти</button>
+        <input class="input" id="manual-artist" placeholder="Виконавець">
+        <input class="input" id="manual-title" placeholder="Назва">
+        <button class="btn primary" id="btn-manual-search">Знайти</button>
       </div>
       <div id="manual-status" class="muted status-line"></div>
       <div id="manual-results" class="track-list"></div>
       <div class="modal-actions">
         <div class="spacer"></div>
-        <button class="btn" data-close>Закрыть</button>
+        <button class="btn" data-close>Закрити</button>
       </div>
     </div>
   </div>
@@ -268,13 +268,13 @@
   <!-- Backups modal -->
   <div class="modal hidden" id="modal-backups">
     <div class="modal-card wide">
-      <div class="modal-head"><h3>Резервные копии</h3><button class="btn ghost" data-close>✕</button></div>
+      <div class="modal-head"><h3>Резервні копії</h3><button class="btn ghost" data-close>✕</button></div>
       <div id="backups-root" class="muted small"></div>
       <div id="backups-list" class="track-list"></div>
       <div class="modal-actions">
-        <button class="btn" id="btn-cleanup-backups">Очистить старые</button>
+        <button class="btn" id="btn-cleanup-backups">Очистити старі</button>
         <div class="spacer"></div>
-        <button class="btn" data-close>Закрыть</button>
+        <button class="btn" data-close>Закрити</button>
       </div>
     </div>
   </div>

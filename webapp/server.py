@@ -645,9 +645,9 @@ def do_write_web(tracks, folder, on_progress=None):
     backup = None
     for t in tracks:
         if t.review != "confirmed":
-            detail = "Нет совпадений" if not t.matched and not t.manual else "Пропущен"
+            detail = "Немає совпадень" if not t.matched and not t.manual else "Пропущено"
             if t.review == "pending" and t.matched:
-                detail = "Не проверен"
+                detail = "Не перевірено"
             results.append({"idx": t.idx, "path": t.path, "fname": t.fname, "name": t.name, "status": "skipped", "detail": detail})
     for i, t in enumerate(todo):
         res = {"idx": t.idx, "path": t.path, "fname": t.fname, "status": "updated", "detail": "", "name": ""}
@@ -672,7 +672,7 @@ def do_write_web(tracks, folder, on_progress=None):
                             continue
             if not changes and cover_new is None:
                 res["status"] = "same"
-                res["detail"] = "Теги уже совпадают"
+                res["detail"] = "Теги вже збігаються"
                 res["name"] = t.name
                 results.append(res)
                 if on_progress: on_progress(i + 1, len(todo))
@@ -696,7 +696,7 @@ def do_write_web(tracks, folder, on_progress=None):
                 names.append(core.FIELD_WORD["cover"])
             names += [core.FIELD_WORD[f] for f in core.TEXT_FIELDS if f in changes]
             d = ", ".join(names)
-            res["detail"] = d[:1].upper() + d[1:] if d else "Обновлено"
+            res["detail"] = d[:1].upper() + d[1:] if d else "Оновлено"
             res["name"] = changes.get("title") or t.name
             # update in-memory
             t.cur.update(changes)
@@ -708,7 +708,7 @@ def do_write_web(tracks, folder, on_progress=None):
             traceback.print_exc()
             res["status"] = "error"
             res["error"] = core.short_err(e)
-            res["detail"] = f"Ошибка: {core.short_err(e)}"
+            res["detail"] = f"Помилка: {core.short_err(e)}"
             res["name"] = t.name
         results.append(res)
         if on_progress: on_progress(i + 1, len(todo))
@@ -793,7 +793,7 @@ def backup_detail(name: str):
         fname = os.path.relpath(e["path"], root) if root else os.path.basename(e["path"])
         rows = [{"field": core.FIELD_TABLE.get(f,f), "key": f, "old": core.display_value(f, e["old"].get(f)) or "—", "new": core.display_value(f, v)} for f, v in e["new"].items()]
         if e.get("cover_changed"):
-            rows.insert(0, {"field": "Обложка", "key": "cover", "old": "сохранена в копии" if e.get("pictures") is not None else "не копировалась", "new": "новая"})
+            rows.insert(0, {"field": "Обложка", "key": "cover", "old": "збережена в копії" if e.get("pictures") is not None else "не копіювалась", "new": "новая"})
         entries.append({"path": e["path"], "fname": fname, "restored": e.get("restored", False), "cover_changed": e.get("cover_changed", False), "rows": rows})
     return {**backup_path_info(b), "folder_name": b.folder_name, "entries_detail": entries}
 
@@ -898,11 +898,11 @@ h1{margin:0 0 8px 0;font-size:22px}p{margin:0 0 16px 0;color:#5b6070}
 input{width:100%;padding:10px 12px;border:1px solid #cdd1db;border-radius:8px;font:inherit;box-sizing:border-box}
 button{margin-top:12px;width:100%;padding:10px 12px;border:0;border-radius:8px;background:#4f46e5;color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .err{color:#a1262b;margin-top:10px;min-height:20px;font-size:13px}</style></head>
-<body><div class='card'><h1>Music Tagger</h1><p>Введите пароль для доступа к веб-интерфейсу.</p>
+<body><div class='card'><h1>Music Tagger</h1><p>Введіть пароль для доступу до веб-інтерфейсу.</p>
 <input id='p' type='password' placeholder='Пароль' autofocus>
-<button id='b'>Войти</button><div id='e' class='err'></div></div>
+<button id='b'>Увійти</button><div id='e' class='err'></div></div>
 <script>
-async function login(){ const p=document.getElementById('p').value; const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:p})}); if(r.ok){location.href='/'; return;} const d=await r.json().catch(()=>({})); document.getElementById('e').textContent=d.detail||'Ошибка входа'; }
+async function login(){ const p=document.getElementById('p').value; const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:p})}); if(r.ok){location.href='/'; return;} const d=await r.json().catch(()=>({})); document.getElementById('e').textContent=d.detail||'Помилка входу'; }
 document.getElementById('b').onclick=login; document.getElementById('p').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
 </script></body></html>"""
 
