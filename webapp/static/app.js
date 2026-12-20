@@ -47,6 +47,7 @@
   }
 
   // ---- load initial ----
+  applyTheme();
   async function init() {
     const auth = await api('/api/auth/status').catch(()=>({auth_enabled:false, authenticated:true}));
     if (auth.auth_enabled && !auth.authenticated) { window.location.href = '/login'; return; }
@@ -336,26 +337,30 @@
   };
 
   async function confirmAndNext() {
-    const t = trackByIdx(state.selectedIdx); if (!t) return;
-    if (t.review==='pending' && t.candidates && t.candidates.length) {
-      const updated = await api(`/api/tracks/${t.idx}/review`, {method:'POST', body: JSON.stringify({action:'confirm'})});
-      upsertTrack(updated);
-    }
-    const list = reviewableTracks();
-    const curPos = list.findIndex(x=>x.idx===state.selectedIdx);
-    const next = list.slice(curPos+1).find(x=>x.review==='pending' && x.candidates?.length) || list.find(x=>x.review==='pending' && x.candidates?.length);
-    if (next) { state.selectedIdx = next.idx; renderReview(); }
-    else { renderReview(); toast('Всі треки перевірені'); }
+    try {
+      const t = trackByIdx(state.selectedIdx); if (!t) return;
+      if (t.review==='pending' && t.candidates && t.candidates.length) {
+        const updated = await api(`/api/tracks/${t.idx}/review`, {method:'POST', body: JSON.stringify({action:'confirm'})});
+        upsertTrack(updated);
+      }
+      const list = reviewableTracks();
+      const curPos = list.findIndex(x=>x.idx===state.selectedIdx);
+      const next = list.slice(curPos+1).find(x=>x.review==='pending') || list.find(x=>x.review==='pending');
+      if (next) { state.selectedIdx = next.idx; renderReview(); }
+      else { renderReview(); toast('Всі треки перевірені'); }
+    } catch(e){ toast(e.message); }
   }
   async function skipTrack() {
-    const t = trackByIdx(state.selectedIdx); if(!t) return;
-    const updated = await api(`/api/tracks/${t.idx}/review`, {method:'POST', body: JSON.stringify({action:'skip'})});
-    upsertTrack(updated);
-    const list = reviewableTracks();
-    const curPos = list.findIndex(x=>x.idx===state.selectedIdx);
-    const next = list.slice(curPos+1).find(x=>x.review==='pending') || list.find(x=>x.review==='pending');
-    if (next) state.selectedIdx = next.idx;
-    renderReview();
+    try {
+      const t = trackByIdx(state.selectedIdx); if(!t) return;
+      const updated = await api(`/api/tracks/${t.idx}/review`, {method:'POST', body: JSON.stringify({action:'skip'})});
+      upsertTrack(updated);
+      const list = reviewableTracks();
+      const curPos = list.findIndex(x=>x.idx===state.selectedIdx);
+      const next = list.slice(curPos+1).find(x=>x.review==='pending') || list.find(x=>x.review==='pending');
+      if (next) state.selectedIdx = next.idx;
+      renderReview();
+    } catch(e){ toast(e.message); }
   }
   async function bulkConfirm() {
     const res = await api('/api/tracks/bulk_confirm', {method:'POST', body: JSON.stringify({min_score:0.95})});
@@ -580,8 +585,24 @@
 
   function closeModals() { $$('.modal').forEach(m=>m.classList.add('hidden')); }
 
+  // ---- theme ----
+  const THEME_KEY = 'mt-theme';
+  function applyTheme(theme) {
+    const t = theme || (localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light');
+    document.documentElement.dataset.theme = t;
+    const btn = $('#btn-theme');
+    if (btn) btn.textContent = t === 'dark' ? 'Тема: Сонячна' : 'Тема: Темна';
+  }
+  function toggleTheme() {
+    const cur = document.documentElement.dataset.theme || 'light';
+    const next = cur === 'dark' ? 'light' : 'dark';
+    localStorage.setItem(THEME_KEY, next);
+    applyTheme(next);
+  }
+
   function bindEvents() {
     $$('.step').forEach(btn=>btn.addEventListener('click', ()=>setStep(Number(btn.dataset.step))));
+    $('#btn-theme').onclick = toggleTheme;
     $('#btn-browse').onclick = openBrowse;
     $('#btn-scan').onclick = scanFolder;
     $('#btn-start-search').onclick = startSearch;
