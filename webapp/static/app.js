@@ -1,6 +1,7 @@
 (() => {
   const $ = (s, el=document) => el.querySelector(s);
   const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+  const THEME_KEY = 'mt-theme';
   const state = {
     step: 0,
     folder: '',
@@ -586,7 +587,6 @@
   function closeModals() { $$('.modal').forEach(m=>m.classList.add('hidden')); }
 
   // ---- theme ----
-  const THEME_KEY = 'mt-theme';
   function applyTheme(theme) {
     const t = theme || (localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light');
     document.documentElement.dataset.theme = t;
