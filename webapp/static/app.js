@@ -285,7 +285,7 @@
       newCover.style.backgroundImage = t.has_cover ? `url('${coverUrl(t)}')` : '';
       $('#new-cover-cap').textContent = !cov ? 'обложку не знайдено' : 'без змін';
     } else {
-      newCover.style.backgroundImage = `url('/api/cover_proxy?url=${encodeURIComponent(cov.url)}')`;
+      newCover.style.backgroundImage = `url('/api/cover_proxy?url=${encodeURIComponent(cov.url)}&ts=${Date.now()}')`;
       $('#new-cover-cap').textContent = `${cov.size||'?'}px · ${cov.source_name||cov.source}`;
     }
 
@@ -333,7 +333,14 @@
   function fmtTrack(s){ let m=s.match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/); if(m) return `${parseInt(m[1])} з ${parseInt(m[2])}`; return s; }
 
   window.__pickCand = async (idx, i) => {
-    try { const t = await api(`/api/tracks/${idx}/select`, {method:'POST', body: JSON.stringify({candidate:i})}); upsertTrack(t); renderReview(); }
+    try {
+      const t = await api(`/api/tracks/${idx}/select`, {method:'POST', body: JSON.stringify({candidate:i})});
+      upsertTrack(t); renderReview();
+      if (t.candidates?.[i]?.cover_url) {
+        try { await api(`/api/tracks/${idx}/cover_fetch`, {method:'POST', body:'{}'}); }
+        catch(e){ toast('Обложку не вдалося завантажити: ' + e.message); }
+      }
+    }
     catch(e){ toast(e.message); }
   };
 
@@ -416,6 +423,10 @@
       upsertTrack(t);
       closeModals();
       renderReview();
+      if (cand.cover_url) {
+        try { await api(`/api/tracks/${idx}/cover_fetch`, {method:'POST', body:'{}'}); }
+        catch(e){ toast('Обложку не вдалося завантажити: ' + e.message); }
+      }
       toast('Варіант застосовано');
     } catch(e) { toast(e.message); }
   };
@@ -636,8 +647,21 @@
 
     $('#cover-toggle').addEventListener('change', async (e)=>{
       const t = trackByIdx(state.selectedIdx); if(!t) return;
-      try { const updated = await api(`/api/tracks/${t.idx}/cover_toggle`, {method:'POST', body: JSON.stringify({on:e.target.checked})}); upsertTrack(updated); renderReviewDetail(); }
-      catch(err){ toast(err.message); }
+      try {
+        if (e.target.checked) {
+          // Fail early: otherwise the write would silently keep the old cover.
+          await api(`/api/tracks/${t.idx}/cover_fetch`, {method:'POST', body:'{}'});
+        }
+        const updated = await api(`/api/tracks/${t.idx}/cover_toggle`, {method:'POST', body: JSON.stringify({on:e.target.checked})});
+        upsertTrack(updated); renderReviewDetail();
+      } catch(err) {
+        e.target.checked = false;
+        try {
+          const updated = await api(`/api/tracks/${t.idx}/cover_toggle`, {method:'POST', body: JSON.stringify({on:false})});
+          upsertTrack(updated); renderReviewDetail();
+        } catch {}
+        toast('Обложку не вдалося завантажити: ' + err.message);
+      }
     });
 
     $$('.modal [data-close]').forEach(b=>b.addEventListener('click', closeModals));

@@ -46,6 +46,7 @@ backups = core.BackupStore(settings)
 
 # ---- state ----
 lock = threading.RLock()
+cover_lock = threading.Lock()
 state = {
     "folder": "",
     "tracks": [],          # list[core.Track]
@@ -467,7 +468,8 @@ def select_variant(idx: int, payload: dict):
         raise HTTPException(400, "Невірний варіант")
     t.sel = i
     t.overrides.clear()
-    t.cover_on = None
+    # Picking a candidate with a cover means the user wants that cover applied.
+    t.cover_on = bool(getattr(t.candidates[i], "cover_url", ""))
     return track_to_dict(t)
 
 
@@ -589,7 +591,7 @@ def apply_candidate(idx: int, payload: dict):
     t.sel = 0
     t.manual = True
     t.overrides.clear()
-    t.cover_on = None
+    t.cover_on = bool(cand.cover_url)
     if t.review == "skipped":
         t.review = "pending"
     if t.state != "done":
@@ -598,27 +600,58 @@ def apply_candidate(idx: int, payload: dict):
 
 
 # ---- cover proxy (for preview of candidate covers) ----
+def cover_data(url):
+    """Download and cache a cover once. Reused by preview and by the writer."""
+    data = state["cover_cache"].get(url)
+    if data:
+        return data
+    with cover_lock:
+        data = state["cover_cache"].get(url)
+        if not data:
+            data = net.content(url)
+            w, h = core.image_dims(data)
+            if w <= 0:
+                raise ValueError("not image")
+            state["cover_cache"][url] = data
+    return data
+
+
+def track_cover_url(t):
+    try:
+        covers = t.covers(settings)
+    except Exception:
+        return ""
+    return covers[0][0] if covers else ""
+
+
 @app.get("/api/cover_proxy")
 def cover_proxy(url: str = Query(...)):
     # basic safety: only http/https
     if not (url.startswith("http://") or url.startswith("https://")):
         raise HTTPException(400, "Невірне посилання")
-    data = state["cover_cache"].get(url)
-    if not data:
-        try:
-            data = net.content(url)
-            # validate image
-            w, h = core.image_dims(data)
-            if w <= 0:
-                raise ValueError("not image")
-            state["cover_cache"][url] = data
-        except Exception as e:
-            raise HTTPException(404, str(e))
+    try:
+        data = cover_data(url)
+    except Exception as e:
+        raise HTTPException(404, str(e))
     # detect mime
     mime = "image/jpeg"
     if data[:8].startswith(b"\x89PNG"):
         mime = "image/png"
-    return Response(content=data, media_type=mime, headers={"Cache-Control": "max-age=3600"})
+    return Response(content=data, media_type=mime, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/tracks/{idx}/cover_fetch")
+def fetch_track_cover(idx: int):
+    """Warm the cover cache when the user picks/expects a cover."""
+    t = get_track(idx)
+    url = track_cover_url(t)
+    if not url:
+        raise HTTPException(404, "Обложку не знайдено")
+    try:
+        cover_data(url)
+    except Exception as e:
+        raise HTTPException(502, f"Не вдалося завантажити обложку: {core.short_err(e)}")
+    return {"ok": True, "url": url}
 
 
 # ---- write / apply ----
@@ -654,25 +687,22 @@ def do_write_web(tracks, folder, on_progress=None):
         try:
             changes = t.changes(s)
             cover_new = None
+            cover_error = ""
             if t.cover_wanted(s):
                 for url, _size, _src in t.covers(s):
-                    data = state["cover_cache"].get(url)
-                    if not data:
-                        try:
-                            data = net.content(url)
-                            state["cover_cache"][url] = data
-                        except Exception:
-                            data = None
-                    if data:
-                        try:
-                            cd, mime, w, h = core.prepare_cover(data, s["cover_max"])
-                            cover_new = {"data": cd, "mime": mime, "type": 3, "desc": "Cover"}
-                            break
-                        except Exception:
-                            continue
+                    try:
+                        data = cover_data(url)
+                        cd, mime, w, h = core.prepare_cover(data, s["cover_max"])
+                        cover_new = {"data": cd, "mime": mime, "type": 3, "desc": "Cover"}
+                        cover_error = ""
+                        break
+                    except Exception as e:
+                        cover_error = core.short_err(e)
+                        continue
             if not changes and cover_new is None:
                 res["status"] = "same"
-                res["detail"] = "Теги вже збігаються"
+                res["detail"] = (f"Обложку не вдалося завантажити: {cover_error}"
+                                 if cover_error else "Теги вже збігаються")
                 res["name"] = t.name
                 results.append(res)
                 if on_progress: on_progress(i + 1, len(todo))
@@ -696,7 +726,10 @@ def do_write_web(tracks, folder, on_progress=None):
                 names.append(core.FIELD_WORD["cover"])
             names += [core.FIELD_WORD[f] for f in core.TEXT_FIELDS if f in changes]
             d = ", ".join(names)
-            res["detail"] = d[:1].upper() + d[1:] if d else "Оновлено"
+            detail = d[:1].upper() + d[1:] if d else "Оновлено"
+            if cover_error and cover_new is None:
+                detail += f" · Обложку не вдалося завантажити: {cover_error}"
+            res["detail"] = detail
             res["name"] = changes.get("title") or t.name
             # update in-memory
             t.cur.update(changes)
