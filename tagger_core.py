@@ -953,6 +953,7 @@ class Track:
         self.sel = 0
         self.overrides = {}
         self.cover_on = None       # None = авто
+        self.cover_sel = None      # explicit cover URL chosen by the user
         self.review = "pending"    # pending / confirmed / skipped
         self.manual = False
 
@@ -1099,7 +1100,17 @@ class Track:
 
     def covers(self, settings):
         _, cl = self.proposal(settings["artist_sep"])
-        return cl
+        if not self.cover_sel:
+            return cl
+        # The user picked a specific cover (possibly from another candidate).
+        chosen = next((x for x in cl if x[0] == self.cover_sel), None)
+        if chosen is None:
+            c = next((x for x in self.candidates if x.cover_url == self.cover_sel), None)
+            if c is not None:
+                chosen = (c.cover_url, c.cover_size, c.source)
+        if chosen is None:
+            return cl
+        return [chosen] + [x for x in cl if x[0] != self.cover_sel]
 
     def cover_wanted(self, settings):
         if not settings["fields"].get("cover", True):

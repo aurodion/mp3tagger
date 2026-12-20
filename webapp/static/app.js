@@ -289,6 +289,20 @@
       $('#new-cover-cap').textContent = `${cov.size||'?'}px · ${cov.source_name||cov.source}`;
     }
 
+    const coverChoices = [];
+    for (const c of (t.covers||[])) coverChoices.push({url:c.url, size:c.size, source:c.source_name||c.source});
+    for (const c of (t.candidates||[])) {
+      if (c.cover_url && !coverChoices.some(x=>x.url===c.cover_url)) {
+        coverChoices.push({url:c.cover_url, size:c.cover_size, source:c.source_name||c.source});
+      }
+    }
+    const activeCover = t.cover_sel || coverChoices[0]?.url;
+    $('#cover-choices').innerHTML = coverChoices.map(x=>`
+      <button type="button" class="cover-choice ${x.url===activeCover?'selected':''}"
+        style="background-image:url('/api/cover_proxy?url=${encodeURIComponent(x.url)}')"
+        title="${esc(x.source||'')} · ${esc(x.size||'?')}px"
+        onclick="window.__selectCover(${t.idx}, '${encodeURIComponent(x.url)}')"></button>`).join('');
+
     // candidates
     const croot = $('#candidates');
     if (!t.candidates || !t.candidates.length) croot.innerHTML = '<div class="muted small">Немає варіантів. Використовуйте ручний пошук.</div>';
@@ -331,6 +345,16 @@
   function displayValue(f, v){ if(!v) return ''; if(f==='date') return fmtDate(v); if(f==='track') return fmtTrack(v); return v; }
   function fmtDate(s){ let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[3]}.${m[2]}.${m[1]}`; m=s.match(/^(\d{4})-(\d{2})/); if(m) return `${m[2]}.${m[1]}`; return s; }
   function fmtTrack(s){ let m=s.match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/); if(m) return `${parseInt(m[1])} з ${parseInt(m[2])}`; return s; }
+
+  window.__selectCover = async (idx, urlEncoded) => {
+    const url = decodeURIComponent(urlEncoded);
+    try {
+      const t = await api(`/api/tracks/${idx}/cover_select`, {method:'POST', body: JSON.stringify({url})});
+      upsertTrack(t); renderReviewDetail();
+      try { await api(`/api/tracks/${idx}/cover_fetch`, {method:'POST', body:'{}'}); }
+      catch(e){ toast('Обложку не вдалося завантажити: ' + e.message); }
+    } catch(e){ toast(e.message); }
+  };
 
   window.__pickCand = async (idx, i) => {
     try {

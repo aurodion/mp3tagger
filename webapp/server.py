@@ -106,7 +106,8 @@ def track_to_dict(t: core.Track):
     prop = {}
     covers = []
     try:
-        prop, covers = t.proposal(settings["artist_sep"]) if cand else ({}, [])
+        prop, _ = t.proposal(settings["artist_sep"]) if cand else ({}, [])
+        covers = t.covers(settings) if cand else []
     except Exception:
         prop, covers = {}, []
     # candidates summary
@@ -161,6 +162,7 @@ def track_to_dict(t: core.Track):
         "sel": t.sel,
         "overrides": t.overrides,
         "cover_on": t.cover_on,
+        "cover_sel": t.cover_sel,
         "proposal": prop,
         "proposal_display": {f: core.display_value(f, prop.get(f, "")) for f in core.TEXT_FIELDS},
         "covers": [{"url": u, "size": sz, "source": src, "source_name": core.SOURCE_SHORT.get(src, src)} for u, sz, src in covers],
@@ -471,6 +473,7 @@ def select_variant(idx: int, payload: dict):
     t.overrides.clear()
     # Picking a candidate with a cover means the user wants that cover applied.
     t.cover_on = bool(getattr(t.candidates[i], "cover_url", ""))
+    t.cover_sel = None
     return track_to_dict(t)
 
 
@@ -593,6 +596,7 @@ def apply_candidate(idx: int, payload: dict):
     t.manual = True
     t.overrides.clear()
     t.cover_on = bool(cand.cover_url)
+    t.cover_sel = None
     if t.review == "skipped":
         t.review = "pending"
     if t.state != "done":
@@ -653,6 +657,20 @@ def fetch_track_cover(idx: int):
     except Exception as e:
         raise HTTPException(502, f"Не вдалося завантажити обложку: {core.short_err(e)}")
     return {"ok": True, "url": url}
+
+
+@app.post("/api/tracks/{idx}/cover_select")
+def select_track_cover(idx: int, payload: dict):
+    """Pin one of the found covers so the writer uses exactly that image."""
+    t = get_track(idx)
+    url = (payload.get("url") or "").strip()
+    allowed = {c.cover_url for c in t.candidates if getattr(c, "cover_url", "")}
+    allowed.update(x[0] for x in t.covers(settings))
+    if not url or url not in allowed:
+        raise HTTPException(400, "Таку обложку не знайдено")
+    t.cover_sel = url
+    t.cover_on = True
+    return track_to_dict(t)
 
 
 # ---- write / apply ----

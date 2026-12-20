@@ -85,6 +85,9 @@ code{background:var(--code-bg);padding:1px 5px;border-radius:4px}
 .cover-col{width:150px;display:flex;flex-direction:column;gap:6px}
 .cover-box{width:140px;height:140px;border-radius:8px;background:var(--thumb-bg);background-size:cover;background-position:center;border:1px solid var(--line)}
 .arrow{padding-top:58px;color:var(--muted);font-size:24px}
+.cover-choices{display:flex;flex-wrap:wrap;gap:6px;max-width:300px;margin-top:4px}
+.cover-choice{width:42px;height:42px;border-radius:6px;border:2px solid transparent;background-color:var(--thumb-bg);background-size:cover;background-position:center;cursor:pointer;padding:0}
+.cover-choice:hover{border-color:var(--border-strong)} .cover-choice.selected{border-color:var(--indigo)}
 .eyebrow{font-size:12px;margin-bottom:4px} #review-title{margin:0 0 4px 0}
 .candidates-block{margin-top:14px} .label{font-size:13px;font-weight:600;margin-bottom:8px}
 .candidates{display:flex;flex-direction:column;gap:8px}
