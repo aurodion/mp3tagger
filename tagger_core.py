@@ -188,7 +188,7 @@ def color_for(text):
 def short_err(e):
     s = str(e) or e.__class__.__name__
     if isinstance(e, requests.exceptions.ConnectionError):
-        return "нет соединения"
+        return "немає з'єднання"
     if isinstance(e, requests.exceptions.Timeout):
         return "таймаут"
     return s[:160]
@@ -720,7 +720,7 @@ class DeezerSource(Source):
     def _search(self, q):
         js = self.get_json("https://api.deezer.com/search", params={"q": q.text(), "limit": 10})
         if "error" in js:
-            raise NetError(js["error"].get("message", "ошибка Deezer"))
+            raise NetError(js["error"].get("message", "помилка Deezer"))
         out = []
         for it in js.get("data", []):
             al = it.get("album") or {}
@@ -1022,7 +1022,7 @@ class Track:
         """-> (текст, вид плашки)"""
         short = SOURCE_SHORT[key]
         if key in self.errors:
-            return f"{short}: ошибка", "red"
+            return f"{short}: помилка", "red"
         if key not in self.results:
             return f"{short}…", "gray"
         lst = self.results[key]
@@ -1031,7 +1031,7 @@ class Track:
             return f"{short} ✓", "green"
         if sc >= FUZZY_SCORE:
             return f"{short}: неточно", "amber"
-        return f"{short}: нет", "light"
+        return f"{short}: немає", "light"
 
     # ---- предложение ----
     def proposal(self, sep):

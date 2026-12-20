@@ -86,7 +86,7 @@ def safe_music_path(rel: str) -> str:
         p = os.path.join(MUSIC_ROOT, p)
     p = os.path.realpath(p)
     if p != MUSIC_ROOT and not p.startswith(MUSIC_ROOT + os.sep):
-        raise HTTPException(400, "Path outside music library")
+        raise HTTPException(400, "Шлях поза бібліотекою музики")
     return p
 
 
@@ -176,7 +176,7 @@ def get_track(idx: int) -> core.Track:
     with lock:
         tracks = state["tracks"]
         if idx < 0 or idx >= len(tracks):
-            raise HTTPException(404, "Track not found")
+            raise HTTPException(404, "Трек не знайдено")
         return tracks[idx]
 
 
@@ -197,7 +197,7 @@ def health():
 def browse(path: str = ""):
     abs_path = safe_music_path(path)
     if not os.path.isdir(abs_path):
-        raise HTTPException(400, "Not a directory")
+        raise HTTPException(400, "Це не папка")
     items = []
     try:
         with os.scandir(abs_path) as it:
@@ -230,7 +230,7 @@ def browse(path: str = ""):
 def scan(payload: dict):
     folder = safe_music_path(payload.get("path", ""))
     if not os.path.isdir(folder):
-        raise HTTPException(400, "Folder not found")
+        raise HTTPException(400, "Папку не знайдено")
     # stop previous job
     stop_job()
     reset_events()
@@ -273,7 +273,7 @@ def get_track_api(idx: int):
 def track_cover(idx: int):
     t = get_track(idx)
     if not t.cover_data:
-        raise HTTPException(404, "No cover")
+        raise HTTPException(404, "Обложку не знайдено")
     return Response(content=t.cover_data, media_type=t.cover_mime or "image/jpeg")
 
 
@@ -348,7 +348,7 @@ def start_search(payload: dict):
     with lock:
         tracks = state["tracks"]
         if not tracks:
-            raise HTTPException(400, "No tracks loaded")
+            raise HTTPException(400, "Треки не завантажено")
         # reset per-track search state
         selected = payload.get("sources") or [k for k, _, _ in core.SOURCES]
         selected = [k for k in selected if k in core.SOURCE_CLASSES]
@@ -359,7 +359,7 @@ def start_search(payload: dict):
             if src.available():
                 available.append(k)
         if not available:
-            raise HTTPException(400, "No available sources selected")
+            raise HTTPException(400, "Немає доступних джерел")
         for t in tracks:
             t.results, t.errors, t.running = {}, {}, set()
             t.state = "done" if t.read_error else "queued"
@@ -413,7 +413,7 @@ def start_search(payload: dict):
 def pause_search():
     j = state.get("job")
     if not j or not j.get("runner"):
-        raise HTTPException(400, "No job")
+        raise HTTPException(400, "Немає активного завдання")
     j["runner"].pause()
     j["status"] = "paused"
     emit("job", job_snapshot())
@@ -424,7 +424,7 @@ def pause_search():
 def resume_search():
     j = state.get("job")
     if not j or not j.get("runner"):
-        raise HTTPException(400, "No job")
+        raise HTTPException(400, "Немає активного завдання")
     j["runner"].resume()
     j["status"] = "running"
     emit("job", job_snapshot())
@@ -464,7 +464,7 @@ def select_variant(idx: int, payload: dict):
     t = get_track(idx)
     i = int(payload.get("candidate", 0))
     if i < 0 or i >= len(t.candidates):
-        raise HTTPException(400, "Bad candidate")
+        raise HTTPException(400, "Невірний варіант")
     t.sel = i
     t.overrides.clear()
     t.cover_on = None
@@ -476,15 +476,15 @@ def review_track(idx: int, payload: dict):
     t = get_track(idx)
     action = payload.get("action")
     if action == "confirm":
-        if t.current is None:
-            raise HTTPException(400, "No candidate")
+        # Allow confirming even when there are no candidates: the user may want
+        # to accept the track as-is (no changes) and move on.
         t.review = "confirmed"
     elif action == "skip":
         t.review = "skipped"
     elif action == "reset":
         t.review = "pending"
     else:
-        raise HTTPException(400, "Unknown action")
+        raise HTTPException(400, "Невідома дія")
     return track_to_dict(t)
 
 
@@ -504,7 +504,7 @@ def override_field(idx: int, payload: dict):
     t = get_track(idx)
     field = payload.get("field")
     if field not in core.TEXT_FIELDS:
-        raise HTTPException(400, "Bad field")
+        raise HTTPException(400, "Невірне поле")
     value = core.parse_value(field, payload.get("value") or "")
     t.overrides[field] = value
     return track_to_dict(t)
@@ -526,7 +526,7 @@ def manual_search(idx: int, payload: dict):
     artist = (payload.get("artist") or "").strip()
     title = (payload.get("title") or "").strip()
     if not title and not artist:
-        raise HTTPException(400, "Empty query")
+        raise HTTPException(400, "Порожній запит")
     q = core.Query(artist=artist, title=title, duration=t.duration)
     if not q.title:
         q = core.Query(free=artist, duration=t.duration)
@@ -569,7 +569,7 @@ def apply_candidate(idx: int, payload: dict):
     t = get_track(idx)
     c = payload.get("candidate")
     if not isinstance(c, dict):
-        raise HTTPException(400, "candidate required")
+        raise HTTPException(400, "Потрібен варіант")
     cand = core.Candidate(
         source=c.get("source", "manual"),
         title=c.get("title", ""),
@@ -602,7 +602,7 @@ def apply_candidate(idx: int, payload: dict):
 def cover_proxy(url: str = Query(...)):
     # basic safety: only http/https
     if not (url.startswith("http://") or url.startswith("https://")):
-        raise HTTPException(400, "Bad url")
+        raise HTTPException(400, "Невірне посилання")
     data = state["cover_cache"].get(url)
     if not data:
         try:
@@ -645,7 +645,7 @@ def do_write_web(tracks, folder, on_progress=None):
     backup = None
     for t in tracks:
         if t.review != "confirmed":
-            detail = "Немає совпадень" if not t.matched and not t.manual else "Пропущено"
+            detail = "Немає збігів" if not t.matched and not t.manual else "Пропущено"
             if t.review == "pending" and t.matched:
                 detail = "Не перевірено"
             results.append({"idx": t.idx, "path": t.path, "fname": t.fname, "name": t.name, "status": "skipped", "detail": detail})
@@ -721,10 +721,10 @@ def write_tags_api(payload: dict):
         tracks = state["tracks"]
         folder = state["folder"]
         if not tracks:
-            raise HTTPException(400, "No tracks loaded")
+            raise HTTPException(400, "Треки не завантажено")
         conf = [t for t in tracks if t.review == "confirmed"]
         if not conf:
-            raise HTTPException(400, "No confirmed tracks")
+            raise HTTPException(400, "Немає підтверджених треків")
         job = {"id": uuid.uuid4().hex, "type": "write", "status": "running", "total": len(conf), "done": 0, "results": None}
         state["job"] = job
     emit("job", job_snapshot())
@@ -804,7 +804,7 @@ def find_backup(name: str):
     path = os.path.join(backups.root, safe)
     mf = os.path.join(path, "manifest.json")
     if not os.path.isfile(mf):
-        raise HTTPException(404, "Backup not found")
+        raise HTTPException(404, "Резервну копію не знайдено")
     with open(mf, "r", encoding="utf-8") as f:
         return core.Backup(path, json.load(f))
 
@@ -874,7 +874,7 @@ async def login(payload: dict):
         return {"ok": True, "auth_enabled": False}
     password = str(payload.get("password") or "")
     if not hmac.compare_digest(password, APP_PASSWORD):
-        raise HTTPException(401, "Wrong password")
+        raise HTTPException(401, "Невірний пароль")
     resp = JSONResponse({"ok": True})
     resp.set_cookie(
         AUTH_COOKIE, _AUTH_TOKEN,

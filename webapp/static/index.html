@@ -19,7 +19,7 @@
       <button class="btn ghost" id="btn-backups">Резервні копії</button>
       <button class="btn ghost" id="btn-settings" title="Налаштування">⚙ Налаштування</button>
       <button class="btn ghost" id="btn-theme" title="Переключити тему">Тема: Сонячна</button>
-      <button class="btn ghost hidden" id="btn-logout" title="Выйти">Выйти</button>
+      <button class="btn ghost hidden" id="btn-logout" title="Вийти">Вийти</button>
     </div>
   </header>
 
@@ -27,7 +27,7 @@
     <button class="step active" data-step="0"><span class="num">1</span><span>Папка</span></button>
     <button class="step" data-step="1"><span class="num">2</span><span>Пошук метаданих</span></button>
     <button class="step" data-step="2"><span class="num">3</span><span>Перевірка</span></button>
-    <button class="step" data-step="3"><span class="num">4</span><span>Запись у файлі</span></button>
+    <button class="step" data-step="3"><span class="num">4</span><span>Запис у файли</span></button>
   </nav>
 
   <main class="page">
@@ -120,10 +120,10 @@
                 </div>
                 <div class="arrow">→</div>
                 <div class="cover-col">
-                  <div class="muted small center">Станет</div>
+                  <div class="muted small center">Стане</div>
                   <div class="cover-box" id="new-cover"></div>
                   <div class="muted small center" id="new-cover-cap"></div>
-                  <label class="check small"><input type="checkbox" id="cover-toggle"> Заменить обложку</label>
+                  <label class="check small"><input type="checkbox" id="cover-toggle"> Замінити обложку</label>
                 </div>
               </div>
               <div class="review-meta">
@@ -182,11 +182,11 @@
         <div class="stack">
           <div class="card">
             <h3>Резервна копія</h3>
-            <div id="backup-info" class="muted">Появится после записи.</div>
+            <div id="backup-info" class="muted">З'явиться після запису.</div>
           </div>
           <div class="card accent" id="undo-card" style="display:none">
             <h3>Не подобається результат?</h3>
-            <p class="muted">Можна повернути прежні теги і обложки. Аудіо не затрачується.</p>
+            <p class="muted">Можна повернути попередні теги й обложки. Аудіо не втрачається.</p>
             <div class="row gap">
               <button class="btn danger" id="btn-undo-all">Скасувати всі зміни</button>
             </div>
@@ -194,7 +194,7 @@
         </div>
       </div>
       <div class="footer-actions">
-        <button class="btn" id="btn-back-review">← К проверке</button>
+        <button class="btn" id="btn-back-review">← До перевірки</button>
         <button class="btn primary" id="btn-write">Записати в файли</button>
       </div>
     </section>
@@ -210,7 +210,7 @@
         <button class="btn" id="btn-browse-up">Назад</button>
         <div class="spacer"></div>
         <button class="btn" data-close>Скасувати</button>
-        <button class="btn primary" id="btn-browse-select">Обрати цю папку</button>
+        <button class="btn primary" id="btn-browse-select">Вибрати цю папку</button>
       </div>
     </div>
   </div>
@@ -223,9 +223,9 @@
         <label>Spotify Client ID<input class="input" id="set-spotify-id"></label>
         <label>Spotify Client Secret<input class="input" id="set-spotify-secret" type="password"></label>
         <label>Yandex token<input class="input" id="set-yandex-token" type="password" placeholder="необов'язково"></label>
-        <label>Страна Apple Music<input class="input" id="set-apple-country" maxlength="2" placeholder="US"></label>
+        <label>Країна Apple Music<input class="input" id="set-apple-country" maxlength="2" placeholder="US"></label>
         <label>Прокси<input class="input" id="set-proxy" placeholder="http://127.0.0.1:8080"></label>
-        <label>Обложка не больше (px)<input class="input" id="set-cover-max" type="number" min="0" step="100"></label>
+        <label>Обложка не більше (px)<input class="input" id="set-cover-max" type="number" min="0" step="100"></label>
         <label>Розділитель виконавців<input class="input" id="set-sep" placeholder="; "></label>
         <label>Версія тегів MP3
           <select class="input" id="set-id3">

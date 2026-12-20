@@ -137,7 +137,7 @@
     try {
       await loadBrowse(state.browsePath);
       $('#modal-browse').classList.remove('hidden');
-    } catch (e) { toast('Не вдалося відкрити обзор: ' + e.message); }
+    } catch (e) { toast('Не вдалося відкрити огляд: ' + e.message); }
   }
   async function loadBrowse(path) {
     const data = await api('/api/browse?path=' + encodeURIComponent(path||''));
@@ -153,7 +153,7 @@
       el.onclick = () => loadBrowse(it.rel);
       list.appendChild(el);
     }
-    if (!data.items.length) list.innerHTML = '<div class="muted" style="padding:14px">Пусто</div>';
+    if (!data.items.length) list.innerHTML = '<div class="muted" style="padding:14px">Порожньо</div>';
     $('#btn-browse-up').onclick = () => { if (data.parent !== null && data.parent !== undefined) loadBrowse(data.parent); };
     $('#btn-browse-select').onclick = () => { $('#folder-input').value = state.browsePath; closeModals(); };
   }
@@ -177,7 +177,7 @@
 
   // ---- search ----
   async function startSearch() {
-    if (!state.tracks.length) { toast('Спочатку виберіть папку й скануйте трики'); return; }
+    if (!state.tracks.length) { toast('Спочатку виберіть папку й скануйте треки'); return; }
     const selSources = state.sourcesMeta.filter(s=> $(`#src-${s.key}`)?.checked && s.available).map(s=>s.key);
     if (!selSources.length) { toast('Виберіть хоча б одного джерела'); return; }
     try {
@@ -200,7 +200,7 @@
     $('#search-counts').textContent = `Готово: ${ready} · Потрібна увага: ${attn} · У черзі: ${queue}`;
     $('#btn-to-review').textContent = `Перевірити знайдене (${done.length}) →`;
     $('#btn-to-review').disabled = done.length===0;
-    $('#search-title').textContent = queue===0 ? 'Поиск завершено' : (state.job?.status==='paused' ? 'Пауза' : 'Шукаємо метадані…');
+    $('#search-title').textContent = queue===0 ? 'Пошук завершено' : (state.job?.status==='paused' ? 'Пауза' : 'Шукаємо метадані…');
     $('#btn-pause').textContent = state.job?.status==='paused' ? 'Продовжити' : 'Пауза';
     $('#btn-pause').disabled = queue===0;
 
@@ -221,7 +221,7 @@
         const tip = (t.errors && t.errors[k]) ? ` title="${esc(t.errors[k])}"` : '';
         return `<span class="pill ${cls}"${tip}>${esc(v.text)}</span>`;
       }).join('');
-      if (!pills && t.state==='done') pills = `<span class="pill amber">Немає совпадень</span>`;
+      if (!pills && t.state==='done') pills = `<span class="pill amber">Немає збігів</span>`;
     }
     const sub = [t.artist, t.fname].filter(Boolean).join(' · ');
     return `<div class="track-row">
@@ -248,11 +248,11 @@
     root.innerHTML = list.map(t => {
       const sel = t.idx===state.selectedIdx ? 'selected':'';
       const img = t.has_cover ? `<img class="thumb" src="${coverUrl(t)}" loading="lazy">` : `<div class="thumb" style="background:${colorFor(t.path)}">${esc((t.name||'?').slice(0,1).toUpperCase())}</div>`;
-      let pill = '<span class="pill">ждет</span>';
+      let pill = '<span class="pill">чекає</span>';
       if (t.idx===state.selectedIdx) pill = '<span class="pill indigo">зараз</span>';
       else if (t.review==='confirmed') pill = '<span class="pill green">✓</span>';
       else if (t.review==='skipped') pill = '<span class="pill light">пропущено</span>';
-      else if (!t.matched) pill = '<span class="pill amber">нет</span>';
+      else if (!t.matched) pill = '<span class="pill amber">немає</span>';
       return `<div class="track-row clickable ${sel}" onclick="window.__selTrack(${t.idx})">${img}<div class="track-main"><div class="track-name">${esc(t.name||t.fname)}</div><div class="track-sub">${esc(t.artist||'')}</div></div>${pill}</div>`;
     }).join('');
     renderReviewDetail();
@@ -269,12 +269,12 @@
     const cand = t.candidates && t.candidates[t.sel];
     $('#review-title').textContent = cand ? cand.title : t.name;
     const extra = (t.manual && t.sel===0) ? ' · вибрано вручну' : '';
-    $('#review-sub').textContent = cand ? `Совпадіння ${fmtScore(cand.score)}${extra}` : 'Совпадіння не знайдено — можна шукати вручну';
+    $('#review-sub').textContent = cand ? `Збіг ${fmtScore(cand.score)}${extra}` : 'Збіг не знайдено — можна шукати вручну';
 
     // covers
     const old = $('#old-cover');
-    if (t.has_cover) { old.style.backgroundImage = `url('${coverUrl(t)}')`; old.textContent=''; $('#old-cover-cap').textContent = (t.cover_size&&t.cover_size[0]) ? `${t.cover_size[0]}×${t.cover_size[1]}` : 'есть'; }
-    else { old.style.backgroundImage=''; $('#old-cover-cap').textContent='нет обложки'; }
+    if (t.has_cover) { old.style.backgroundImage = `url('${coverUrl(t)}')`; old.textContent=''; $('#old-cover-cap').textContent = (t.cover_size&&t.cover_size[0]) ? `${t.cover_size[0]}×${t.cover_size[1]}` : 'є'; }
+    else { old.style.backgroundImage=''; $('#old-cover-cap').textContent='немає обложки'; }
 
     const newCover = $('#new-cover');
     const wanted = t.cover_wanted;
@@ -340,12 +340,10 @@
   async function confirmAndNext() {
     try {
       const t = trackByIdx(state.selectedIdx); if (!t) return;
-      if (t.review==='pending' && t.candidates && t.candidates.length) {
-        const updated = await api(`/api/tracks/${t.idx}/review`, {method:'POST', body: JSON.stringify({action:'confirm'})});
-        upsertTrack(updated);
-      }
+      const updated = await api(`/api/tracks/${t.idx}/review`, {method:'POST', body: JSON.stringify({action:'confirm'})});
+      upsertTrack(updated);
       const list = reviewableTracks();
-      const curPos = list.findIndex(x=>x.idx===state.selectedIdx);
+      const curPos = list.findIndex(x=>x.idx===t.idx);
       const next = list.slice(curPos+1).find(x=>x.review==='pending') || list.find(x=>x.review==='pending');
       if (next) { state.selectedIdx = next.idx; renderReview(); }
       else { renderReview(); toast('Всі треки перевірені'); }
@@ -369,7 +367,7 @@
     const data = await api('/api/tracks');
     state.tracks = data.tracks;
     renderReview();
-    toast(`Подтверждено: ${res.confirmed}`);
+    toast(`Підтверджено: ${res.confirmed}`);
   }
   function updateReviewButtons() {
     const list = reviewableTracks();
@@ -400,7 +398,7 @@
       })});
       const cands = data.candidates || [];
       $('#manual-status').textContent = cands.length ? `Знайдено варіантів: ${cands.length}` : 'Немає результатів';
-      if (data.errors?.length) $('#manual-status').textContent += ' · Ошибки: ' + data.errors.join('; ');
+      if (data.errors?.length) $('#manual-status').textContent += ' · Помилки: ' + data.errors.join('; ');
       $('#manual-results').innerHTML = cands.map((c,i)=>`
         <div class="track-row clickable" onclick='window.__applyManual(${t.idx}, ${JSON.stringify(JSON.stringify(c))})'>
           <div class="thumb" style="background:#6d7280">${esc((c.source_name||'?').slice(0,2))}</div>
@@ -471,7 +469,7 @@
   }
   async function renderBackups() {
     const data = await api('/api/backups');
-    $('#backups-root').textContent = `Папка: ${data.root} · зберігати ${data.keep_days} дн. · автоочистка: ${data.auto_clean ? 'вкл' : 'вимк'}`;
+    $('#backups-root').textContent = `Папка: ${data.root} · зберігати ${data.keep_days} дн. · автоочищення: ${data.auto_clean ? 'увімк' : 'вимк'}`;
     const root = $('#backups-list');
     if (!data.items.length) { root.innerHTML = '<div class="muted" style="padding:12px 0">Резервних копій поки немає.</div>'; return; }
     root.innerHTML = data.items.map(b => {
@@ -485,7 +483,7 @@
           <div class="track-sub">${b.entries} файлів · ${fmtBytes(b.size)} · ${esc(name)}</div>
         </div>
         ${status}
-        <button class="btn" onclick="window.__restoreBackup('${esc(name)}')">Вернуть теги</button>
+        <button class="btn" onclick="window.__restoreBackup('${esc(name)}')">Повернути теги</button>
       </div>`;
     }).join('');
   }
@@ -494,7 +492,7 @@
     if (!confirm(`Вернути теги з копії ${name}?`)) return;
     try {
       const res = await api(`/api/backups/${encodeURIComponent(name)}/restore`, {method:'POST', body: JSON.stringify({})});
-      toast(`Повернуто файлів: ${res.restored}` + (res.errors?.length?`. Ошибки: ${res.errors.length}`:''));
+      toast(`Повернуто файлів: ${res.restored}` + (res.errors?.length?`. Помилки: ${res.errors.length}`:''));
       await renderBackups();
       // refresh tracks
       const data = await api('/api/tracks'); state.tracks = data.tracks; renderTrackPreview(); renderReview(); renderWrite();
@@ -505,7 +503,7 @@
   function renderWrite() {
     const list = state.tracks;
     const conf = list.filter(t=>t.review==='confirmed').length;
-    $('#write-sub').textContent = conf ? `Готово до запису: ${conf} трек(ів). Перед записом буде створена резервна копія.` : 'Немає підтверджених тректів. Вернитесь к проверке.';
+    $('#write-sub').textContent = conf ? `Готово до запису: ${conf} трек(ів). Перед записом буде створена резервна копія.` : 'Немає підтверджених треків. Поверніться до перевірки.';
     $('#btn-write').disabled = conf===0;
     const job = state.job;
     if (job && job.type==='write') {
@@ -521,11 +519,11 @@
     const root = $('#write-results');
     const backupInfo = $('#backup-info');
     const undo = $('#undo-card');
-    if (!results) { root.innerHTML = '<div class="muted" style="padding:12px 0">Поки нічого не записано.</div>'; backupInfo.textContent='Появится после записи.'; undo.style.display='none'; return; }
+    if (!results) { root.innerHTML = '<div class="muted" style="padding:12px 0">Поки нічого не записано.</div>'; backupInfo.textContent="З'явиться після запису."; undo.style.display='none'; return; }
     const upd = results.filter(r=>r.status==='updated').length;
     const err = results.filter(r=>r.status==='error').length;
     const skip = results.filter(r=>r.status==='skipped').length;
-    $('#write-summary').textContent = `Обновлено ${upd} · пропущено ${skip} · ошибок ${err}`;
+    $('#write-summary').textContent = `Оновлено ${upd} · пропущено ${skip} · помилок ${err}`;
     root.innerHTML = results.map(r=>{
       const pill = r.status==='updated' ? '<span class="pill green">оновлено</span>' :
                    r.status==='error' ? `<span class="pill red" title="${esc(r.error||'')}">помилка</span>` :
@@ -549,7 +547,7 @@
 
   async function startWrite() {
     const conf = state.tracks.filter(t=>t.review==='confirmed').length;
-    if (!conf) { toast('Немає підтверджених тректів'); return; }
+    if (!conf) { toast('Немає підтверджених треків'); return; }
     if (!confirm(`Записати теги у ${conf} файл(ів)? Буде створена резервна копія.`)) return;
     try {
       const data = await api('/api/write', {method:'POST', body: JSON.stringify({})});
@@ -578,7 +576,7 @@
         // refresh tracks
         const tr = await api('/api/tracks'); state.tracks = tr.tracks;
         renderWrite(); renderTrackPreview(); renderReview();
-        toast('Запись завершена');
+        toast('Запис завершено');
       } catch(err) { console.error(err); }
     });
     es.onerror = () => { /* browser auto-reconnects */ };
@@ -628,10 +626,10 @@
     $('#btn-undo-all').onclick = async ()=>{
       const name = $('#undo-card').dataset.backupName;
       if (!name) return;
-      if (!confirm('Повернути прежні теги і обложки у всіх файлах цієї копії?')) return;
+      if (!confirm('Повернути попередні теги й обложки у всіх файлах цієї копії?')) return;
       try {
         const res = await api(`/api/backups/${encodeURIComponent(name)}/restore`, {method:'POST', body: JSON.stringify({})});
-        toast(`Повернуто файлів: ${res.restored}` + (res.errors?.length?`. Ошибки: ${res.errors.length}`:''));
+        toast(`Повернуто файлів: ${res.restored}` + (res.errors?.length?`. Помилки: ${res.errors.length}`:''));
         const data = await api('/api/tracks'); state.tracks = data.tracks; renderWrite(); renderReview(); renderTrackPreview();
       } catch(e) { toast(e.message); }
     };
@@ -647,5 +645,5 @@
     $('#folder-input').addEventListener('keydown', (e)=>{ if(e.key==='Enter') scanFolder(); });
   }
 
-  init().catch(e => { console.error(e); toast('Помилка загрузки: ' + e.message, 5000); });
+  init().catch(e => { console.error(e); toast('Помилка завантаження: ' + e.message, 5000); });
 })();
