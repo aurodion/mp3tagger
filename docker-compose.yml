@@ -1,6 +1,5 @@
 services:
   mp3tagger:
-    image: mp3tagger-web:latest
     build: .
     container_name: mp3tagger
     ports:

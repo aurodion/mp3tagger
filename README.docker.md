@@ -51,6 +51,8 @@ Portainer -> **Stacks** -> **Add stack**:
 - **Repository URL:** URL вашего git-репозитория с этим проектом
 - **Compose path:** `docker-compose.yml` (если файл в корне репо)
 
+> Важно: в `docker-compose.yml` не должно быть строки `image:` (только `build: .`). Иначе Portainer попытается скачать образ из реестра и получит ошибку `pull access denied`.
+
 В Environment variables (или прямо в compose) задайте при необходимости:
 
 - `PUID` / `PGID` — UID/GID владельца музыки
@@ -61,9 +63,9 @@ Portainer -> **Stacks** -> **Add stack**:
 
 ### 3) Откройте веб-интерфейс
 
-- `http://<IP_СЕРВЕРА>:8080`
+- `http://<IP_СЕРВЕРА>:8095`
 
-Например: `http://192.168.1.10:8080`
+Например: `http://192.168.1.10:8095`
 
 ---
 
@@ -79,7 +81,7 @@ services:
     image: your-registry/mp3tagger-web:latest
     container_name: mp3tagger
     ports:
-      - "8080:8080"
+      - "8095:8080"
     volumes:
       - /home/media/dockercompose/mp3tagger/config:/config
       - /mnt/mediadrive/music_sorted:/music
