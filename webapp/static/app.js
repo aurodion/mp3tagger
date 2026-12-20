@@ -126,9 +126,16 @@
 
   // ---- browse ----
   async function openBrowse() {
-    state.browsePath = $('#folder-input').value.trim() || '';
-    await loadBrowse(state.browsePath);
-    $('#modal-browse').classList.remove('hidden');
+    let v = $('#folder-input').value.trim();
+    // folder input may contain an absolute path; /api/browse expects a path relative to the music root
+    const root = (await api('/api/health')).music_root;
+    if (v.startsWith(root)) v = v.slice(root.length).replace(/^\//, '');
+    if (v.startsWith('/')) v = '';
+    state.browsePath = v;
+    try {
+      await loadBrowse(state.browsePath);
+      $('#modal-browse').classList.remove('hidden');
+    } catch (e) { toast('Не удалось открыть обзор: ' + e.message); }
   }
   async function loadBrowse(path) {
     const data = await api('/api/browse?path=' + encodeURIComponent(path||''));
