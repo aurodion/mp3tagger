@@ -135,27 +135,48 @@
     if (v.startsWith(root)) v = v.slice(root.length).replace(/^\//, '');
     if (v.startsWith('/')) v = '';
     state.browsePath = v;
+    $('#browse-filter').value = '';
     try {
       await loadBrowse(state.browsePath);
       $('#modal-browse').classList.remove('hidden');
+      $('#browse-filter').focus();
     } catch (e) { toast('Не вдалося відкрити огляд: ' + e.message); }
   }
-  async function loadBrowse(path) {
-    const data = await api('/api/browse?path=' + encodeURIComponent(path||''));
-    state.browsePath = data.path || '';
-    $('#browse-path').textContent = (data.root || '/music') + (data.path ? '/' + data.path : '');
+
+  function renderBrowseList(data) {
     const list = $('#browse-list');
+    const q = ($('#browse-filter').value || '').trim().toLowerCase();
     list.innerHTML = '';
-    if (data.parent !== null && data.parent !== undefined) {
-      const up = document.createElement('div'); up.className='browse-item'; up.innerHTML='📁 ..'; up.onclick=()=>loadBrowse(data.parent); list.appendChild(up);
+    if (!q && data.parent !== null && data.parent !== undefined) {
+      const up = document.createElement('div'); up.className='browse-item'; up.innerHTML='📁 ..';
+      up.onclick=()=>{ $('#browse-filter').value=''; loadBrowse(data.parent); }; list.appendChild(up);
     }
-    for (const it of data.items) {
-      const el = document.createElement('div'); el.className='browse-item'; el.innerHTML = `📁 <span>${esc(it.name)}</span>`;
-      el.onclick = () => loadBrowse(it.rel);
+    const items = (data.items || []).filter(it => !q || it.name.toLowerCase().includes(q));
+    for (const it of items) {
+      const el = document.createElement('div'); el.className='browse-item';
+      const name = esc(it.name);
+      if (q) {
+        const idx = it.name.toLowerCase().indexOf(q);
+        const before = esc(it.name.slice(0, idx));
+        const match = esc(it.name.slice(idx, idx + q.length));
+        const after = esc(it.name.slice(idx + q.length));
+        el.innerHTML = `📁 <span>${before}<mark>${match}</mark>${after}</span>`;
+      } else {
+        el.innerHTML = `📁 <span>${name}</span>`;
+      }
+      el.onclick = () => { $('#browse-filter').value=''; loadBrowse(it.rel); };
       list.appendChild(el);
     }
-    if (!data.items.length) list.innerHTML = '<div class="muted" style="padding:14px">Порожньо</div>';
-    $('#btn-browse-up').onclick = () => { if (data.parent !== null && data.parent !== undefined) loadBrowse(data.parent); };
+    if (!items.length) list.innerHTML = `<div class="muted" style="padding:14px">${q ? 'Нічого не знайдено' : 'Порожньо'}</div>`;
+  }
+
+  async function loadBrowse(path) {
+    const data = await api('/api/browse?path=' + encodeURIComponent(path||''));
+    state.browseData = data;
+    state.browsePath = data.path || '';
+    $('#browse-path').textContent = (data.root || '/music') + (data.path ? '/' + data.path : '');
+    renderBrowseList(data);
+    $('#btn-browse-up').onclick = () => { if (data.parent !== null && data.parent !== undefined) { $('#browse-filter').value=''; loadBrowse(data.parent); } };
     $('#btn-browse-select').onclick = () => { $('#folder-input').value = state.browsePath; closeModals(); };
   }
 
@@ -689,6 +710,7 @@
     $$('.step').forEach(btn=>btn.addEventListener('click', ()=>setStep(Number(btn.dataset.step))));
     $('#btn-theme').onclick = toggleTheme;
     $('#btn-browse').onclick = openBrowse;
+    $('#browse-filter').addEventListener('input', ()=>{ if (state.browseData) renderBrowseList(state.browseData); });
     $('#btn-scan').onclick = scanFolder;
     $('#btn-start-search').onclick = startSearch;
     $('#btn-to-review').onclick = ()=>setStep(2);
