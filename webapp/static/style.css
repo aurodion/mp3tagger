@@ -99,7 +99,7 @@ code{background:var(--code-bg);padding:1px 5px;border-radius:4px}
 .table-wrap{overflow:auto} .fields-table{width:100%;border-collapse:collapse}
 .fields-table th,.fields-table td{padding:10px 8px;border-bottom:1px solid var(--row-border);text-align:left;vertical-align:middle}
 .fields-table th{font-size:12px;color:var(--muted);font-weight:600}
-.fields-table td input{width:100%;padding:7px 8px;border:1px solid var(--border-strong);border-radius:6px;font:inherit;background:var(--card)}
+.fields-table td input{width:100%;padding:7px 8px;border:1px solid var(--border-strong);border-radius:6px;font:inherit;background:var(--input-bg);color:var(--text)}
 .fields-table td input.changed{font-weight:600} .fields-table td .old{color:var(--text)} .fields-table td .old.empty{color:var(--pill-light-text)}
 /* modal */
 .modal{position:fixed;inset:0;background:var(--overlay);display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}

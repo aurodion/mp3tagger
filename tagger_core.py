@@ -36,7 +36,7 @@ UA = f"MusicTagger/{APP_VERSION} (https://github.com/aurodion/mp3tagger)"
 
 # ключ, подпись в чекбоксах, короткое имя для плашек
 SOURCES = [
-    ("yandex", "Яндекс Музыка", "Яндекс"),
+    ("yandex", "Яндекс Музика", "Яндекс"),
     ("spotify", "Spotify", "Spotify"),
     ("deezer", "Deezer", "Deezer"),
     ("apple", "Apple Music", "Apple"),
@@ -916,7 +916,7 @@ class SpotifySource(Source):
         return bool(self.settings["spotify_id"].strip() and self.settings["spotify_secret"].strip())
 
     def unavailable_reason(self):
-        return "нужны ключи"
+        return "потрібні ключі"
 
     def _token(self):
         with self._lock:
@@ -1295,7 +1295,7 @@ class Track:
         if sc >= OK_SCORE:
             return f"{short} ✓", "green"
         if sc >= FUZZY_SCORE:
-            return f"{short}: неточно", "amber"
+            return f"{short}: не точно", "amber"
         return f"{short}: немає", "light"
 
     # ---- предложение ----
